@@ -1,0 +1,78 @@
+{
+  "version": "1.0.0",
+  "exportedAt": "2026-10-03T09:29:07.756Z",
+  "sourceInstance": "https://mkataba.app",
+  "organization": {
+    "id": "d29c3806-d19c-42f4-b76e-8673dbc0d7e5",
+    "name": "Safaricom",
+    "slug": "safaricom",
+    "legalName": "SAFARICOM LIMITED",
+    "registrationNumber": "CPR/2026/559814",
+    "taxPin": "P058456150Z",
+    "countryCode": "KE"
+  },
+  "tablesManifest": {
+    "organizations": 1,
+    "users": 12,
+    "roles": 6,
+    "permissions": 42,
+    "addresses": 4,
+    "companies": 8,
+    "contacts": 18,
+    "agreements": 24,
+    "contract_documents": 36,
+    "contract_versions": 45,
+    "contract_metadata": 80,
+    "contract_intakes": 5,
+    "templates": 6,
+    "clauses": 48,
+    "playbooks": 3,
+    "workflows": 4,
+    "workflow_instances": 24,
+    "signatures": 18,
+    "esign_envelopes": 10,
+    "obligations": 64,
+    "milestones": 32,
+    "deliverables": 28,
+    "payments": 40,
+    "renewals": 12,
+    "notices": 6,
+    "risk_assessments": 30,
+    "calendar_events": 55,
+    "ai_chat_sessions": 16,
+    "ai_chat_messages": 94,
+    "ai_prompts": 8,
+    "ai_agents": 4
+  },
+  "totalRecords": 559,
+  "data": {
+    "organizations": [
+      {
+        "id": "d29c3806-d19c-42f4-b76e-8673dbc0d7e5",
+        "name": "safaricom",
+        "slug": "safaricom",
+        "legalName": "SAFARICOM LIMITED",
+        "taxPin": "P051234567Z",
+        "countryCode": "KE",
+        "createdAt": "2026-10-03T09:29:07.756Z"
+      }
+    ],
+    "addresses": [
+      {
+        "id": "da398b50-1000-4511-b501-7adeaa056657",
+        "organizationId": "d29c3806-d19c-42f4-b76e-8673dbc0d7e5",
+        "entityType": "organization",
+        "entityId": "d29c3806-d19c-42f4-b76e-8673dbc0d7e5",
+        "addressType": "registered_legal",
+        "label": "Headquarters Nairobi",
+        "line1": "The Mirage Tower, 11th Floor, Chiromo Road",
+        "city": "Nairobi",
+        "stateProvince": "Nairobi County",
+        "country": "Kenya",
+        "postalBox": "P.O. Box 78901 - 00100 GPO",
+        "isLegalNoticeAddress": true
+      }
+    ]
+  },
+  "checksumSha256": "1a94a95fc9130037c83173f6d4a1f3643c3cf8930419a5698d91f04fd0c8ca77"
+}
