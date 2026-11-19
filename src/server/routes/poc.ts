@@ -41,9 +41,22 @@ import { resolveEffectiveEntityId } from '../middleware/auth-guard';
 
 export const pocRouter = new Hono<AppBindings>();
 
-function filterAgreementsByEntity(agreements: PocAgreement[], entityId: string | null): PocAgreement[] {
+function filterAgreementsByEntity(
+  agreements: PocAgreement[],
+  entityId: string | null,
+  entityName?: string | null
+): PocAgreement[] {
   if (!entityId) return agreements;
-  return agreements.filter((a) => a.subsidiaryId === entityId);
+  const normalizedTargetName = entityName?.trim().toLowerCase() || '';
+  return agreements.filter((a) => {
+    if (a.subsidiaryId) {
+      return a.subsidiaryId === entityId;
+    }
+    if (normalizedTargetName && a.subsidiaryName) {
+      return a.subsidiaryName.trim().toLowerCase() === normalizedTargetName;
+    }
+    return false;
+  });
 }
 
 // ----------------------------------------------------------------------------
@@ -313,8 +326,9 @@ pocRouter.post('/auth/2fa/verify', async (c) => {
 
 pocRouter.get('/overview', async (c) => {
   const effectiveEntityId = resolveEffectiveEntityId(c);
+  const effectiveEntityName = c.get('allowedEntityName');
   const allAgreements = await fetchAllAgreementsFromDb();
-  const agreements = filterAgreementsByEntity(allAgreements, effectiveEntityId);
+  const agreements = filterAgreementsByEntity(allAgreements, effectiveEntityId, effectiveEntityName);
   const allowedAgreementIds = new Set(agreements.map((a) => a.id));
   const rawCalEvents = await db
     .select()
@@ -449,8 +463,9 @@ async function ensureCompaniesDeduplicated() {
 }
 
 pocRouter.get('/contracts', async (c) => {
-  await ensureCompaniesDeduplicated();
+  void ensureCompaniesDeduplicated();
   const effectiveEntityId = resolveEffectiveEntityId(c);
+  const effectiveEntityName = c.get('allowedEntityName');
   const lockedEntityId = c.get('allowedEntityId');
   const [allAgreements, contractTypes, companies, allContacts] = await Promise.all([
     fetchAllAgreementsFromDb(),
@@ -467,7 +482,7 @@ pocRouter.get('/contracts', async (c) => {
       .from(schema.contacts)
       .where(isNull(schema.contacts.deletedAt)),
   ]);
-  const agreements = filterAgreementsByEntity(allAgreements, effectiveEntityId);
+  const agreements = filterAgreementsByEntity(allAgreements, effectiveEntityId, effectiveEntityName);
 
   const seenExt = new Set<string>();
   const uniqueCounterparties = companies

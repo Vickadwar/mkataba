@@ -4,9 +4,10 @@
  * FILE: src/server/middleware/auth-guard.ts
  * ============================================================================
  *
- * Enforces real PostgreSQL session cookies (`mkataba_session`), resolves
- * database-backed Role Profile permissions, and computes row-level Entity
- * Scoping (`user_permission_restrictions` -> Overall Holding vs. Subsidiary).
+ * Enforces real PostgreSQL session cookies (`mkataba_session`), caches resolved
+ * session + security contexts in-memory for 30 seconds (invalidated immediately
+ * on logout, session revoke, user/role edit, or password reset) so navigation
+ * and parallel API calls remain fast and never starve the database pool.
  */
 
 import type { Context, MiddlewareHandler } from 'hono';
@@ -24,10 +25,39 @@ import {
   parseCookies,
 } from '@/lib/auth-crypto';
 
-/**
- * Fallback permission set derived from `users.role` only when a user has not yet
- * been linked to an explicit `role_profiles` entry in `user_security_profiles`.
- */
+interface CachedSessionEntry {
+  user: AuthUser;
+  session: AuthSession;
+  organizationId: string | null;
+  permissions: string[];
+  isAdmin: boolean;
+  roleProfileId: string | null;
+  roleProfileName: string | null;
+  allowedEntityId: string | null;
+  allowedEntityName: string | null;
+  cachedAt: number;
+}
+
+const SESSION_CACHE_TTL_MS = 30_000;
+const sessionCache = new Map<string, CachedSessionEntry>();
+
+export function invalidateSessionCache(opts?: { token?: string; userId?: string; all?: boolean }) {
+  if (!opts || opts.all) {
+    sessionCache.clear();
+    return;
+  }
+  if (opts.token) {
+    sessionCache.delete(opts.token);
+  }
+  if (opts.userId) {
+    for (const [token, entry] of sessionCache.entries()) {
+      if (entry.user.id === opts.userId) {
+        sessionCache.delete(token);
+      }
+    }
+  }
+}
+
 function inferDefaultPermissionsFromRole(role: string | null | undefined): string[] {
   const r = (role || '').toLowerCase();
   if (r === 'super_admin' || r === 'admin' || r === 'group_general_counsel') {
@@ -81,104 +111,96 @@ export async function resolveUserSecurityContext(
   allowedEntityId: string | null;
   allowedEntityName: string | null;
 }> {
-  let permissions: string[] = [];
-  let roleProfileId: string | null = null;
-  let roleProfileName: string | null = null;
-
-  // 1. Check user_security_profiles -> role_profiles -> role_profile_roles -> roles
-  const [secProfile] = await db
-    .select()
-    .from(schema.userSecurityProfiles)
-    .where(
-      and(
-        eq(schema.userSecurityProfiles.userId, userId),
-        eq(schema.userSecurityProfiles.organizationId, organizationId)
-      )
-    )
-    .limit(1);
-
-  if (secProfile?.roleProfileId) {
-    const [rp] = await db
+  // Run all 3 primary security lookups in parallel (1 network round-trip instead of 3)
+  const [secProfiles, directRoles, entityRestrictions] = await Promise.all([
+    db
       .select()
-      .from(schema.roleProfiles)
-      .where(eq(schema.roleProfiles.id, secProfile.roleProfileId))
-      .limit(1);
+      .from(schema.userSecurityProfiles)
+      .where(
+        and(
+          eq(schema.userSecurityProfiles.userId, userId),
+          eq(schema.userSecurityProfiles.organizationId, organizationId)
+        )
+      )
+      .limit(1),
+    db
+      .select({ permissions: schema.roles.permissions })
+      .from(schema.userRoles)
+      .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))
+      .where(eq(schema.userRoles.userId, userId)),
+    db
+      .select()
+      .from(schema.userPermissionRestrictions)
+      .where(
+        and(
+          eq(schema.userPermissionRestrictions.userId, userId),
+          eq(schema.userPermissionRestrictions.organizationId, organizationId),
+          inArray(schema.userPermissionRestrictions.restrictedDocType, ['entity', 'company']),
+          eq(schema.userPermissionRestrictions.allowAccess, true)
+        )
+      )
+      .limit(1),
+  ]);
 
-    if (rp) {
-      roleProfileId = rp.id;
-      roleProfileName = rp.name;
+  const secProfile = secProfiles[0];
+  const entityRestriction = entityRestrictions[0];
+  const targetEntityId =
+    entityRestriction?.restrictedDocValue && entityRestriction.restrictedDocValue !== 'ALL'
+      ? entityRestriction.restrictedDocValue
+      : null;
 
-      const linkedRoles = await db
-        .select({ permissions: schema.roles.permissions })
-        .from(schema.roleProfileRoles)
-        .innerJoin(schema.roles, eq(schema.roleProfileRoles.roleId, schema.roles.id))
-        .where(eq(schema.roleProfileRoles.roleProfileId, rp.id));
+  // Second parallel round-trip (only for what exists)
+  const [rpRows, linkedRoles, entityRows] = await Promise.all([
+    secProfile?.roleProfileId
+      ? db
+          .select()
+          .from(schema.roleProfiles)
+          .where(eq(schema.roleProfiles.id, secProfile.roleProfileId))
+          .limit(1)
+      : Promise.resolve([]),
+    secProfile?.roleProfileId
+      ? db
+          .select({ permissions: schema.roles.permissions })
+          .from(schema.roleProfileRoles)
+          .innerJoin(schema.roles, eq(schema.roleProfileRoles.roleId, schema.roles.id))
+          .where(eq(schema.roleProfileRoles.roleProfileId, secProfile.roleProfileId))
+      : Promise.resolve([]),
+    targetEntityId
+      ? db
+          .select({ name: schema.companies.name })
+          .from(schema.companies)
+          .where(eq(schema.companies.id, targetEntityId))
+          .limit(1)
+      : Promise.resolve([]),
+  ]);
 
-      const permSet = new Set<string>();
-      for (const row of linkedRoles) {
-        if (Array.isArray(row.permissions)) {
-          for (const p of row.permissions) {
-            if (typeof p === 'string') permSet.add(p);
-          }
-        }
+  const rp = rpRows[0];
+  const roleProfileId = rp?.id || null;
+  const roleProfileName = rp?.name || null;
+
+  const permSet = new Set<string>();
+  for (const row of linkedRoles) {
+    if (Array.isArray(row.permissions)) {
+      for (const p of row.permissions) {
+        if (typeof p === 'string') permSet.add(p);
       }
-      permissions = Array.from(permSet);
+    }
+  }
+  for (const row of directRoles) {
+    if (Array.isArray(row.permissions)) {
+      for (const p of row.permissions) {
+        if (typeof p === 'string') permSet.add(p);
+      }
     }
   }
 
-  // 2. Also merge direct user_roles assignments
-  const directRoles = await db
-    .select({ permissions: schema.roles.permissions })
-    .from(schema.userRoles)
-    .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))
-    .where(eq(schema.userRoles.userId, userId));
-
-  if (directRoles.length > 0) {
-    const permSet = new Set<string>(permissions);
-    for (const row of directRoles) {
-      if (Array.isArray(row.permissions)) {
-        for (const p of row.permissions) {
-          if (typeof p === 'string') permSet.add(p);
-        }
-      }
-    }
-    permissions = Array.from(permSet);
-  }
-
+  let permissions = Array.from(permSet);
   if (permissions.length === 0) {
     permissions = inferDefaultPermissionsFromRole(fallbackRole);
   }
 
-  // 3. Resolve Entity Scope Restriction (`user_permission_restrictions` where restrictedDocType = 'entity')
-  let allowedEntityId: string | null = null;
-  let allowedEntityName: string | null = null;
-
-  const [entityRestriction] = await db
-    .select()
-    .from(schema.userPermissionRestrictions)
-    .where(
-      and(
-        eq(schema.userPermissionRestrictions.userId, userId),
-        eq(schema.userPermissionRestrictions.organizationId, organizationId),
-        inArray(schema.userPermissionRestrictions.restrictedDocType, ['entity', 'company']),
-        eq(schema.userPermissionRestrictions.allowAccess, true)
-      )
-    )
-    .limit(1);
-
-  if (
-    entityRestriction?.restrictedDocValue &&
-    entityRestriction.restrictedDocValue !== 'ALL'
-  ) {
-    allowedEntityId = entityRestriction.restrictedDocValue;
-    const [entityCompany] = await db
-      .select({ name: schema.companies.name })
-      .from(schema.companies)
-      .where(eq(schema.companies.id, allowedEntityId))
-      .limit(1);
-    allowedEntityName = entityCompany?.name || 'Scoped Entity';
-  }
-
+  const allowedEntityId = targetEntityId;
+  const allowedEntityName = targetEntityId ? entityRows[0]?.name || 'Scoped Entity' : null;
   const isAdmin = isAdminPermissions(permissions, fallbackRole);
 
   return {
@@ -220,8 +242,6 @@ function isPublicApiRoute(path: string): boolean {
 
 /**
  * Global Session Middleware
- * Validates the `mkataba_session` HttpOnly cookie against PostgreSQL `sessions`
- * and populates user, permissions, and Entity Scope on every request.
  */
 export const sessionMiddleware: MiddlewareHandler<AppBindings> = async (c, next) => {
   c.set('user', null);
@@ -240,79 +260,121 @@ export const sessionMiddleware: MiddlewareHandler<AppBindings> = async (c, next)
   const sessionToken = cookies[SESSION_COOKIE_NAME] || bearerToken;
 
   if (sessionToken && sessionToken.length >= 16) {
-    try {
-      const now = new Date();
-      const rows = await db
-        .select({
-          session: schema.sessions,
-          user: schema.users,
-        })
-        .from(schema.sessions)
-        .innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id))
-        .where(
-          and(
-            eq(schema.sessions.token, sessionToken),
-            gt(schema.sessions.expiresAt, now),
-            isNull(schema.users.deletedAt)
+    const cached = sessionCache.get(sessionToken);
+    if (
+      cached &&
+      Date.now() - cached.cachedAt < SESSION_CACHE_TTL_MS &&
+      cached.session.expiresAt > new Date()
+    ) {
+      c.set('user', cached.user);
+      c.set('session', cached.session);
+      c.set('organizationId', cached.organizationId);
+      c.set('permissions', cached.permissions);
+      c.set('isAdmin', cached.isAdmin);
+      c.set('roleProfileId', cached.roleProfileId);
+      c.set('roleProfileName', cached.roleProfileName);
+      c.set('allowedEntityId', cached.allowedEntityId);
+      c.set('allowedEntityName', cached.allowedEntityName);
+    } else {
+      try {
+        const now = new Date();
+        const rows = await db
+          .select({
+            session: schema.sessions,
+            user: schema.users,
+          })
+          .from(schema.sessions)
+          .innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id))
+          .where(
+            and(
+              eq(schema.sessions.token, sessionToken),
+              gt(schema.sessions.expiresAt, now),
+              isNull(schema.users.deletedAt)
+            )
           )
-        )
-        .limit(1);
+          .limit(1);
 
-      const record = rows[0];
-      if (record) {
-        const { session, user } = record;
-        const isAccountActive =
-          user.status === 'active' && !user.banned && !user.mustResetPassword;
+        const record = rows[0];
+        if (record) {
+          const { session, user } = record;
+          const isAccountActive =
+            user.status === 'active' && !user.banned && !user.mustResetPassword;
 
-        if (isAccountActive) {
-          let orgId = session.activeOrganizationId || user.organizationId || null;
-          if (!orgId) {
-            const [org] = await db.select({ id: schema.organizations.id }).from(schema.organizations).limit(1);
-            orgId = org?.id || null;
-          }
+          if (isAccountActive) {
+            let orgId = session.activeOrganizationId || user.organizationId || null;
+            if (!orgId) {
+              const [org] = await db
+                .select({ id: schema.organizations.id })
+                .from(schema.organizations)
+                .limit(1);
+              orgId = org?.id || null;
+            }
 
-          c.set('user', {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            emailVerified: user.emailVerified,
-            image: user.image,
-            role: user.role,
-            status: user.status,
-            organizationId: orgId,
-            departmentId: user.departmentId,
-            phoneNumber: user.phoneNumber,
-            jobTitle: user.jobTitle,
-            twoFactorEnabled: user.twoFactorEnabled,
-            mustResetPassword: user.mustResetPassword,
-            banned: user.banned,
-          } as AuthUser);
+            const authUser: AuthUser = {
+              id: user.id,
+              name: user.name,
+              email: user.email,
+              emailVerified: user.emailVerified,
+              image: user.image,
+              role: user.role,
+              status: user.status,
+              organizationId: orgId,
+              departmentId: user.departmentId,
+              phoneNumber: user.phoneNumber,
+              jobTitle: user.jobTitle,
+              twoFactorEnabled: user.twoFactorEnabled,
+              mustResetPassword: user.mustResetPassword,
+              banned: user.banned,
+            };
 
-          c.set('session', {
-            id: session.id,
-            userId: session.userId,
-            token: session.token,
-            expiresAt: session.expiresAt,
-            ipAddress: session.ipAddress,
-            userAgent: session.userAgent,
-            activeOrganizationId: orgId,
-          } as AuthSession);
+            const authSession: AuthSession = {
+              id: session.id,
+              userId: session.userId,
+              token: session.token,
+              expiresAt: session.expiresAt,
+              ipAddress: session.ipAddress,
+              userAgent: session.userAgent,
+              activeOrganizationId: orgId,
+            };
 
-          c.set('organizationId', orgId);
+            const sec = orgId
+              ? await resolveUserSecurityContext(user.id, orgId, user.role)
+              : {
+                  permissions: inferDefaultPermissionsFromRole(user.role),
+                  isAdmin: isAdminPermissions([], user.role),
+                  roleProfileId: null,
+                  roleProfileName: null,
+                  allowedEntityId: null,
+                  allowedEntityName: null,
+                };
 
-          if (orgId) {
-            const sec = await resolveUserSecurityContext(user.id, orgId, user.role);
+            c.set('user', authUser);
+            c.set('session', authSession);
+            c.set('organizationId', orgId);
             c.set('permissions', sec.permissions);
             c.set('isAdmin', sec.isAdmin);
             c.set('roleProfileId', sec.roleProfileId);
             c.set('roleProfileName', sec.roleProfileName);
             c.set('allowedEntityId', sec.allowedEntityId);
             c.set('allowedEntityName', sec.allowedEntityName);
+
+            sessionCache.set(sessionToken, {
+              user: authUser,
+              session: authSession,
+              organizationId: orgId,
+              permissions: sec.permissions,
+              isAdmin: sec.isAdmin,
+              roleProfileId: sec.roleProfileId,
+              roleProfileName: sec.roleProfileName,
+              allowedEntityId: sec.allowedEntityId,
+              allowedEntityName: sec.allowedEntityName,
+              cachedAt: Date.now(),
+            });
           }
         }
+      } catch (err) {
+        console.error('[AuthGuard] Session lookup error:', err);
       }
-    } catch (err) {
-      console.error('[AuthGuard] Session lookup error:', err);
     }
   }
 
@@ -333,12 +395,6 @@ export const sessionMiddleware: MiddlewareHandler<AppBindings> = async (c, next)
   await next();
 };
 
-/**
- * Resolves the effective Operating Entity ID for the current request:
- * - Entity-scoped users are ALWAYS locked to their assigned `allowedEntityId`.
- * - Overall / Group Holding users (`allowedEntityId === null`) see all entities
- *   by default, or can narrow their view via `?entityId=` or the active-entity cookie.
- */
 export function resolveEffectiveEntityId(c: Context<AppBindings>): string | null {
   const lockedEntityId = c.get('allowedEntityId');
   if (lockedEntityId) {
@@ -359,9 +415,6 @@ export function resolveEffectiveEntityId(c: Context<AppBindings>): string | null
   return null;
 }
 
-/**
- * Authentication Guard
- */
 export const requireAuth: MiddlewareHandler<AppBindings> = async (c, next) => {
   const user = c.get('user');
   if (!user) {
@@ -393,9 +446,6 @@ export const requireAuth: MiddlewareHandler<AppBindings> = async (c, next) => {
   await next();
 };
 
-/**
- * Granular Permission Guard backed by DB Role Profiles
- */
 export function requirePermission(permissionKey: string): MiddlewareHandler<AppBindings> {
   return async (c, next) => {
     const user = c.get('user');
@@ -428,9 +478,6 @@ export function requirePermission(permissionKey: string): MiddlewareHandler<AppB
   };
 }
 
-/**
- * Administrative Rights Guard
- */
 export const requireAdmin: MiddlewareHandler<AppBindings> = async (c, next) => {
   const user = c.get('user');
   const isAdmin = c.get('isAdmin');
@@ -461,9 +508,6 @@ export const requireAdmin: MiddlewareHandler<AppBindings> = async (c, next) => {
   await next();
 };
 
-/**
- * Module Profile Guard (Frappe / SAP Style)
- */
 export function requireModule(moduleName: EnterpriseModule): MiddlewareHandler<AppBindings> {
   return async (c, next) => {
     const user = c.get('user');
@@ -495,9 +539,6 @@ export function requireModule(moduleName: EnterpriseModule): MiddlewareHandler<A
   };
 }
 
-/**
- * Role-Based Access Guard
- */
 export function requireRoles(allowedRoles: string[]): MiddlewareHandler<AppBindings> {
   return async (c, next) => {
     const user = c.get('user');

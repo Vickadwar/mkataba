@@ -37,6 +37,7 @@ import {
   Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 
 type SettingsTab = "security" | "retention" | "serialization" | "clearance" | "intelligence" | "audit";
 
@@ -164,8 +165,13 @@ export default function SettingsPage() {
     industry: "",
   });
 
+  const [availableCurrencies, setAvailableCurrencies] = React.useState<SelectOption[]>([
+    { value: "USD", label: "USD — US Dollar" },
+    { value: "KES", label: "KES — Kenyan Shilling" },
+  ]);
+
   React.useEffect(() => {
-    fetch("/api/v1/settings/security")
+    fetch("/api/v1/settings/security", { cache: "no-store" })
       .then((r) => r.json())
       .then((json) => {
         if (json?.success && json.data) {
@@ -173,6 +179,14 @@ export default function SettingsPage() {
           setTwoFactorPolicy(json.data.twoFactorPolicy || "optional");
           setSessionTimeoutMinutes(Number(json.data.sessionTimeoutMinutes) || 480);
           setMinPasswordLength(Number(json.data.minPasswordLength) || 10);
+          if (Array.isArray(json.data.availableCurrencies) && json.data.availableCurrencies.length > 0) {
+            setAvailableCurrencies(
+              json.data.availableCurrencies.map((c: { code: string; label: string }) => ({
+                value: c.code,
+                label: c.label,
+              }))
+            );
+          }
           if (json.data.holdingOrganization) {
             setHoldingOrg({
               name: json.data.holdingOrganization.name || "",
@@ -187,7 +201,7 @@ export default function SettingsPage() {
           }
         }
       })
-      .catch(() => { });
+      .catch(() => {});
   }, []);
 
   // Statutory Retention Config State
@@ -499,7 +513,7 @@ export default function SettingsPage() {
                   <span>Overall Holding Organization Profile</span>
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Root parent group entity governing all subsidiary operating entities in PostgreSQL.
+                  Root parent group entity governing all subsidiary operating entities.
                 </p>
               </div>
 
@@ -542,11 +556,11 @@ export default function SettingsPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="font-bold text-foreground block">Reporting Currency</label>
-                  <input
-                    type="text"
+                  <ModernSelect
                     value={holdingOrg.defaultCurrencyCode}
-                    onChange={(e) => setHoldingOrg((p) => ({ ...p, defaultCurrencyCode: e.target.value }))}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs uppercase"
+                    onChange={(val) => setHoldingOrg((p) => ({ ...p, defaultCurrencyCode: val }))}
+                    options={availableCurrencies}
+                    placeholder="Select currency"
                   />
                 </div>
                 <div className="space-y-1">
@@ -594,7 +608,7 @@ export default function SettingsPage() {
                 <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
                   <div className="font-bold text-foreground">3. Define System Role Profiles (RBAC)</div>
                   <p className="text-[11px] text-muted-foreground">
-                    Create custom non-admin or administrative Role Profiles in PostgreSQL.
+                    Create custom non-admin or administrative Role Profiles for your organization.
                   </p>
                   <Link href="/users/roles" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
                     Manage Role Profiles →

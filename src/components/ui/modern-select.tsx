@@ -2,24 +2,17 @@
 
 /**
  * ============================================================================
- * MODERN ENTERPRISE SELECT DROPDOWN COMPONENT
+ * MODERN ENTERPRISE SELECT DROPDOWN COMPONENT (PORTAL-RENDERED)
  * FILE: src/components/ui/modern-select.tsx
  * ============================================================================
- * 
- * WHY WE NEED THIS COMPONENT:
- * Native browser `<select>` elements look dated, inconsistent across operating systems,
- * and lack support for rich metadata (such as icons, badges, secondary subtitles,
- * and custom design-token styling).
- * 
- * This modern enterprise dropdown select provides:
- * 1. Rich custom trigger with optional prefix icon and animated chevron indicator.
- * 2. Elegant floating popover with glassmorphism/card styling matching our theme.
- * 3. Support for option icons, subsidiary flags, department badges, and descriptions.
- * 4. Active item checkmark indicator and keyboard/click-outside dismissal.
- * 5. Versatile sizing (compact, default, small) suitable for inline forms and toolbars.
+ *
+ * Uses a React Portal rendered to `document.body` with dynamic fixed viewport
+ * coordinates so dropdown menus are NEVER clipped by parent cards, tables,
+ * modals, or overflow containers.
  */
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -59,48 +52,104 @@ export function ModernSelect({
   disabled = false,
 }: ModernSelectProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const [openUpward, setOpenUpward] = React.useState(false);
-  const containerRef = React.useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = React.useState(false);
+  const [menuStyle, setMenuStyle] = React.useState<React.CSSProperties>({});
+
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const selectedOption = options.find((opt) => opt.value === value);
 
+  const updateMenuPosition = React.useCallback(() => {
+    if (!triggerRef.current || typeof window === "undefined") return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    const viewportWidth = window.innerWidth;
+    const estimatedHeight = Math.min(260, Math.max(88, options.length * 38 + 16));
+    const spaceBelow = viewportHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+
+    let openUp = false;
+    if (direction === "up") {
+      openUp = true;
+    } else if (direction === "down") {
+      openUp = false;
+    } else {
+      openUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    }
+
+    const width = Math.max(rect.width, 190);
+    const left = Math.min(Math.max(8, rect.left), viewportWidth - width - 8);
+    const maxHeight = Math.max(120, Math.min(260, openUp ? spaceAbove : spaceBelow));
+
+    if (openUp) {
+      setMenuStyle({
+        position: "fixed",
+        left,
+        bottom: viewportHeight - rect.top + 6,
+        width,
+        maxHeight,
+        zIndex: 9999,
+      });
+    } else {
+      setMenuStyle({
+        position: "fixed",
+        left,
+        top: rect.bottom + 6,
+        width,
+        maxHeight,
+        zIndex: 9999,
+      });
+    }
+  }, [direction, options.length]);
+
   const handleToggleOpen = () => {
     if (disabled) return;
-    if (!isOpen && containerRef.current && typeof window !== "undefined") {
-      if (direction === "up") {
-        setOpenUpward(true);
-      } else if (direction === "down") {
-        setOpenUpward(false);
-      } else {
-        const rect = containerRef.current.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - rect.bottom;
-        setOpenUpward(spaceBelow < 240 || size === "compact");
-      }
+    if (!isOpen) {
+      updateMenuPosition();
     }
-    setIsOpen(!isOpen);
+    setIsOpen((prev) => !prev);
   };
 
-  // Close when clicking outside
+  // Reposition on scroll / resize while open
   React.useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
+    if (!isOpen) return;
+    updateMenuPosition();
+    const handleReposition = () => updateMenuPosition();
+    window.addEventListener("resize", handleReposition);
+    window.addEventListener("scroll", handleReposition, true);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("resize", handleReposition);
+      window.removeEventListener("scroll", handleReposition, true);
     };
+  }, [isOpen, updateMenuPosition]);
+
+  // Close when clicking outside trigger OR portal menu
+  React.useEffect(() => {
+    if (!isOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as Node;
+      if (
+        triggerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
-  // Close on Escape key
+  // Close on Escape
   React.useEffect(() => {
+    if (!isOpen) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && isOpen) {
-        setIsOpen(false);
-      }
+      if (event.key === "Escape") setIsOpen(false);
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -112,9 +161,9 @@ export function ModernSelect({
   };
 
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
-      {/* Trigger Button */}
+    <div className={cn("relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
         suppressHydrationWarning
         disabled={disabled}
@@ -152,65 +201,74 @@ export function ModernSelect({
         />
       </button>
 
-      {/* Floating Popover Options */}
-      {isOpen && (
-        <div
-          className={cn(
-            "absolute left-0 w-full min-w-[180px] max-h-60 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150 scrollbar-thin",
-            openUpward ? "bottom-full mb-1.5" : "top-full mt-1.5",
-            contentClassName
-          )}
-        >
-          {options.map((option) => {
-            const isSelected = option.value === value;
-            const OptionIcon = option.icon;
+      {isOpen &&
+        mounted &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={menuStyle}
+            className={cn(
+              "overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-2xl animate-in fade-in zoom-in-95 duration-100 scrollbar-thin",
+              contentClassName
+            )}
+          >
+            {options.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-muted-foreground text-center">
+                No options available
+              </div>
+            ) : (
+              options.map((option) => {
+                const isSelected = option.value === value;
+                const OptionIcon = option.icon;
 
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => handleSelect(option.value)}
-                className={cn(
-                  "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs text-left transition-colors",
-                  isSelected
-                    ? "bg-primary/10 text-primary font-bold"
-                    : "text-foreground hover:bg-muted/70 font-medium"
-                )}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  {OptionIcon && (
-                    <OptionIcon
-                      className={cn(
-                        "size-3.5 shrink-0",
-                        isSelected ? "text-primary" : "text-muted-foreground"
-                      )}
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="truncate flex items-center gap-1.5">
-                      <span>{option.label}</span>
-                      {option.badge && (
-                        <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground font-normal">
-                          {option.badge}
-                        </span>
-                      )}
-                    </div>
-                    {option.description && (
-                      <div className="text-[10px] text-muted-foreground truncate font-normal">
-                        {option.description}
-                      </div>
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => handleSelect(option.value)}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs text-left transition-colors",
+                      isSelected
+                        ? "bg-primary/10 text-primary font-bold"
+                        : "text-foreground hover:bg-muted/70 font-medium"
                     )}
-                  </div>
-                </div>
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {OptionIcon && (
+                        <OptionIcon
+                          className={cn(
+                            "size-3.5 shrink-0",
+                            isSelected ? "text-primary" : "text-muted-foreground"
+                          )}
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="truncate flex items-center gap-1.5">
+                          <span>{option.label}</span>
+                          {option.badge && (
+                            <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground font-normal">
+                              {option.badge}
+                            </span>
+                          )}
+                        </div>
+                        {option.description && (
+                          <div className="text-[10px] text-muted-foreground truncate font-normal">
+                            {option.description}
+                          </div>
+                        )}
+                      </div>
+                    </div>
 
-                {isSelected && (
-                  <Check className="size-3.5 text-primary shrink-0 ml-2" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
+                    {isSelected && (
+                      <Check className="size-3.5 text-primary shrink-0 ml-2" />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

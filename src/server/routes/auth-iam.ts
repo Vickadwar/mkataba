@@ -37,6 +37,7 @@ import {
   verifyTotpCode,
 } from '@/lib/auth-crypto';
 import {
+  invalidateSessionCache,
   requireAdmin,
   requireAuth,
   requirePermission,
@@ -44,6 +45,28 @@ import {
 } from '../middleware/auth-guard';
 
 export const authIamRouter = new Hono<AppBindings>();
+
+function parseUserAgentLabel(uaRaw: string | null | undefined): string {
+  const ua = uaRaw || '';
+  if (!ua || ua === 'Unknown Browser') return 'Web Browser';
+
+  let browser = 'Web Browser';
+  if (/EdgA?\/|EdgiOS\//i.test(ua)) browser = 'Microsoft Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/SamsungBrowser\//i.test(ua)) browser = 'Samsung Internet';
+  else if (/Firefox\/|FxiOS\//i.test(ua)) browser = 'Mozilla Firefox';
+  else if (/Chrome\/|CriOS\//i.test(ua)) browser = 'Google Chrome';
+  else if (/Safari\//i.test(ua)) browser = 'Apple Safari';
+
+  let os = '';
+  if (/Windows NT/i.test(ua)) os = 'Windows';
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return os ? `${browser} on ${os}` : browser;
+}
 
 // ----------------------------------------------------------------------------
 // Internal Helpers
@@ -294,6 +317,7 @@ async function createDbSessionAndCookie(
   });
   c.header('Set-Cookie', clearCookieHeader(RESET_CHALLENGE_COOKIE), { append: true });
   c.header('Set-Cookie', clearCookieHeader(TFA_CHALLENGE_COOKIE), { append: true });
+  c.header('Set-Cookie', clearCookieHeader(ACTIVE_ENTITY_COOKIE), { append: true });
 
   return session;
 }
@@ -427,9 +451,9 @@ authIamRouter.post('/auth/login', async (c) => {
       );
     }
 
-    // Automatically upgrade any legacy plaintext seeded password to scrypt
+    // Automatically upgrade any legacy plaintext seeded password to scrypt (non-blocking)
     if (needsRehash) {
-      await db
+      void db
         .update(schema.accounts)
         .set({ password: hashPassword(password), updatedAt: new Date() })
         .where(eq(schema.accounts.id, account.id));
@@ -443,8 +467,10 @@ authIamRouter.post('/auth/login', async (c) => {
       );
     }
 
-    const { policy, twoFactorPolicy } = await getOrCreateSecurityPolicy(org.id);
-    const secCtx = await resolveUserSecurityContext(dbUser.id, org.id, dbUser.role);
+    const [{ policy, twoFactorPolicy }, secCtx] = await Promise.all([
+      getOrCreateSecurityPolicy(org.id),
+      resolveUserSecurityContext(dbUser.id, org.id, dbUser.role),
+    ]);
 
     // STEP A: Forced Password Reset Gate (newly provisioned or admin-reset user)
     if (dbUser.mustResetPassword) {
@@ -507,7 +533,7 @@ authIamRouter.post('/auth/login', async (c) => {
     // STEP C: Issue real PostgreSQL Session & HttpOnly Cookie
     await createDbSessionAndCookie(c, dbUser, org.id, policy.sessionMaxIdleMinutes || 480);
 
-    await writeAuditLog({
+    void writeAuditLog({
       organizationId: org.id,
       userId: dbUser.id,
       action: 'USER_LOGIN',
@@ -553,6 +579,7 @@ authIamRouter.post('/auth/logout', async (c) => {
     const cookies = parseCookies(c.req.header('cookie'));
     const token = cookies[SESSION_COOKIE_NAME];
     if (token) {
+      invalidateSessionCache({ token });
       await db.delete(schema.sessions).where(eq(schema.sessions.token, token));
     }
   } catch {
@@ -1964,6 +1991,21 @@ authIamRouter.get('/users/:id', requireAuth, async (c) => {
 
   const currentSessionId = c.get('session')?.id;
 
+  // Check if user has any linked contract or transactional records
+  const [linkedAgreements, linkedComments] = await Promise.all([
+    db
+      .select({ id: schema.agreements.id })
+      .from(schema.agreements)
+      .where(and(eq(schema.agreements.createdBy, dbUser.id), isNull(schema.agreements.deletedAt)))
+      .limit(1),
+    db
+      .select({ id: schema.comments.id })
+      .from(schema.comments)
+      .where(and(eq(schema.comments.userId, dbUser.id), isNull(schema.comments.deletedAt)))
+      .limit(1),
+  ]);
+  const hasLinkedTransactions = linkedAgreements.length > 0 || linkedComments.length > 0;
+
   return c.json({
     success: true,
     data: {
@@ -1985,11 +2027,13 @@ authIamRouter.get('/users/:id', requireAuth, async (c) => {
       status: dbUser.banned ? 'suspended' : dbUser.status,
       twoFactorEnabled: Boolean(dbUser.twoFactorEnabled),
       mustResetPassword: Boolean(dbUser.mustResetPassword),
+      hasLinkedTransactions,
       createdAt: dbUser.createdAt,
       sessions: sessions.map((s) => ({
         id: s.id,
         ipAddress: s.ipAddress || 'Unknown IP',
-        userAgent: s.userAgent || 'Unknown Device',
+        deviceLabel: parseUserAgentLabel(s.userAgent),
+        userAgent: s.userAgent || 'Web Browser',
         createdAt: s.createdAt,
         expiresAt: s.expiresAt,
         isCurrent: s.id === currentSessionId,
@@ -2094,8 +2138,9 @@ authIamRouter.patch('/users/:id', requirePermission('users.manage'), async (c) =
     }
 
     await db.update(schema.users).set(updates).where(eq(schema.users.id, id));
+    invalidateSessionCache({ userId: id });
 
-    await writeAuditLog({
+    void writeAuditLog({
       organizationId: org.id,
       userId: c.get('user')?.id,
       action: 'USER_UPDATED',
@@ -2109,6 +2154,103 @@ authIamRouter.patch('/users/:id', requirePermission('users.manage'), async (c) =
     return c.json(
       { success: false, error: { code: 'UPDATE_USER_FAILED', message: error.message } },
       400
+    );
+  }
+});
+
+// Safe Delete User (Only allowed if ZERO linked transactions; otherwise must disable)
+authIamRouter.delete('/users/:id', requirePermission('users.manage'), async (c) => {
+  try {
+    const id = c.req.param('id');
+    const currentUser = c.get('user')!;
+    const org = await getRootOrganization(c.get('organizationId'));
+    if (!org) {
+      return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 500);
+    }
+
+    if (currentUser.id === id) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'CANNOT_DELETE_SELF', message: 'You cannot delete your own active account.' },
+        },
+        400
+      );
+    }
+
+    const [target] = await db
+      .select()
+      .from(schema.users)
+      .where(and(eq(schema.users.id, id), eq(schema.users.organizationId, org.id), isNull(schema.users.deletedAt)))
+      .limit(1);
+
+    if (!target) {
+      return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found.' } }, 404);
+    }
+
+    // Check for any linked transactions
+    const [linkedAgreements, linkedComments] = await Promise.all([
+      db
+        .select({ id: schema.agreements.id })
+        .from(schema.agreements)
+        .where(eq(schema.agreements.createdBy, id))
+        .limit(1),
+      db
+        .select({ id: schema.comments.id })
+        .from(schema.comments)
+        .where(eq(schema.comments.userId, id))
+        .limit(1),
+    ]);
+
+    if (linkedAgreements.length > 0 || linkedComments.length > 0) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'USER_HAS_TRANSACTIONS',
+            message:
+              'This user has linked contract transactions or review activity and cannot be deleted. Please disable their account instead.',
+          },
+        },
+        409
+      );
+    }
+
+    // Cleanly remove auth records & delete user
+    invalidateSessionCache({ userId: id });
+    await Promise.all([
+      db.delete(schema.sessions).where(eq(schema.sessions.userId, id)),
+      db.delete(schema.accounts).where(eq(schema.accounts.userId, id)),
+      db.delete(schema.twoFactors).where(eq(schema.twoFactors.userId, id)),
+      db.delete(schema.trustedDevices).where(eq(schema.trustedDevices.userId, id)),
+      db.delete(schema.userSecurityProfiles).where(eq(schema.userSecurityProfiles.userId, id)),
+      db.delete(schema.userPermissionRestrictions).where(eq(schema.userPermissionRestrictions.userId, id)),
+      db.delete(schema.organizationMembers).where(eq(schema.organizationMembers.userId, id)),
+    ]);
+
+    await db.delete(schema.users).where(eq(schema.users.id, id));
+
+    void writeAuditLog({
+      organizationId: org.id,
+      userId: currentUser.id,
+      action: 'USER_DELETED',
+      resourceType: 'user',
+      resourceId: id,
+      details: { email: target.email, name: target.name },
+    });
+
+    return c.json({ success: true });
+  } catch (error: any) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'DELETE_USER_FAILED',
+          message:
+            'This user has linked records in the system and cannot be permanently deleted. Please disable the account instead.',
+        },
+      },
+      409
     );
   }
 });
@@ -2186,6 +2328,7 @@ authIamRouter.post('/users/:id/reset-password', requirePermission('users.reset_p
         .returning({ id: schema.sessions.id });
       revokedSessionsCount = deleted.length;
     }
+    invalidateSessionCache({ userId: targetUser.id });
 
     await writeAuditLog({
       organizationId: org.id,
@@ -2231,6 +2374,7 @@ authIamRouter.delete('/users/:id/sessions/:sessionId', requireAuth, async (c) =>
   await db
     .delete(schema.sessions)
     .where(and(eq(schema.sessions.id, sessionId), eq(schema.sessions.userId, id)));
+  invalidateSessionCache({ userId: id });
 
   return c.json({ success: true });
 });
@@ -2247,6 +2391,7 @@ authIamRouter.delete('/users/:id/sessions', requireAuth, async (c) => {
     .delete(schema.sessions)
     .where(eq(schema.sessions.userId, id))
     .returning({ id: schema.sessions.id });
+  invalidateSessionCache({ userId: id });
 
   return c.json({ success: true, revokedCount: deleted.length });
 });
@@ -2261,7 +2406,60 @@ authIamRouter.get('/settings/security', requireAuth, async (c) => {
     return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 404);
   }
 
-  const { policy, allowEmailInvitations, twoFactorPolicy } = await getOrCreateSecurityPolicy(org.id);
+  const [{ policy, allowEmailInvitations, twoFactorPolicy }, dbCountries, dbInternalCompanies] =
+    await Promise.all([
+      getOrCreateSecurityPolicy(org.id),
+      db
+        .select({
+          code: schema.countries.currencyCode,
+          countryName: schema.countries.name,
+        })
+        .from(schema.countries)
+        .where(eq(schema.countries.isActive, true)),
+      db
+        .select({
+          code: schema.companies.currencyCode,
+        })
+        .from(schema.companies)
+        .where(and(eq(schema.companies.organizationId, org.id), isNull(schema.companies.deletedAt))),
+    ]);
+
+  const currencyLabelMap: Record<string, string> = {
+    KES: 'Kenyan Shilling',
+    UGX: 'Ugandan Shilling',
+    TZS: 'Tanzanian Shilling',
+    RWF: 'Rwandan Franc',
+    USD: 'US Dollar',
+    EUR: 'Euro',
+    GBP: 'British Pound',
+    ZAR: 'South African Rand',
+  };
+
+  const currencySet = new Map<string, string>();
+  for (const row of dbCountries) {
+    if (row.code) {
+      const upper = row.code.toUpperCase();
+      currencySet.set(upper, currencyLabelMap[upper] || `${row.countryName} Currency`);
+    }
+  }
+  for (const row of dbInternalCompanies) {
+    if (row.code) {
+      const upper = row.code.toUpperCase();
+      if (!currencySet.has(upper)) {
+        currencySet.set(upper, currencyLabelMap[upper] || upper);
+      }
+    }
+  }
+  if (org.defaultCurrencyCode) {
+    const upper = org.defaultCurrencyCode.toUpperCase();
+    if (!currencySet.has(upper)) {
+      currencySet.set(upper, currencyLabelMap[upper] || upper);
+    }
+  }
+
+  const availableCurrencies = Array.from(currencySet.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([code, name]) => ({ code, label: `${code} — ${name}` }));
 
   return c.json({
     success: true,
@@ -2272,6 +2470,7 @@ authIamRouter.get('/settings/security', requireAuth, async (c) => {
       sessionTimeoutMinutes: policy.sessionMaxIdleMinutes || 480,
       minPasswordLength: policy.passwordMinLength || 10,
       requirePasswordSpecialChar: policy.passwordRequireSymbols,
+      availableCurrencies,
       holdingOrganization: {
         id: org.id,
         name: org.name,

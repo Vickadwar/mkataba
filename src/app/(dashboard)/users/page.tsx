@@ -69,16 +69,22 @@ export default function UsersRolesPage() {
   const [pageSize, setPageSize] = React.useState(10);
 
   React.useEffect(() => {
+    let active = true;
     setLoading(true);
-    fetch("/api/v1/users")
+    fetch("/api/v1/users", { cache: "no-store" })
       .then((r) => r.json())
       .then((json) => {
-        if (json?.success && Array.isArray(json.data)) {
+        if (active && json?.success && Array.isArray(json.data)) {
           setUsers(json.data);
         }
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Dynamically derive filter options strictly from real DB records
@@ -175,7 +181,7 @@ export default function UsersRolesPage() {
             <Users2 className="size-3.5 text-primary" />
           </div>
           <div className="text-xl font-black text-foreground tabular-nums">{activeCount} Active</div>
-          <div className="text-[11px] text-muted-foreground">Live PostgreSQL user seats</div>
+          <div className="text-[11px] text-muted-foreground">Active enterprise user seats</div>
         </div>
 
         <div className="rounded-xl border border-border bg-card p-3.5 shadow-2xs space-y-1">
@@ -262,7 +268,7 @@ export default function UsersRolesPage() {
               {loading ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">
-                    Loading users from PostgreSQL...
+                    Loading team members...
                   </td>
                 </tr>
               ) : paginatedUsers.length === 0 ? (

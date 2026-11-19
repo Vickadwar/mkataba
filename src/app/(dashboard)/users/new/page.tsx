@@ -102,14 +102,16 @@ export default function ProvisionNewUserPage() {
 
   React.useEffect(() => {
     setTemporaryPassword(generateClientTempPassword());
+    let active = true;
 
     Promise.all([
-      fetch("/api/v1/settings/security").then((r) => r.json()),
-      fetch("/api/v1/organization").then((r) => r.json()),
-      fetch("/api/v1/role-profiles").then((r) => r.json()),
-      fetch("/api/v1/auth/me").then((r) => r.json()),
+      fetch("/api/v1/settings/security", { cache: "no-store" }).then((r) => r.json()),
+      fetch("/api/v1/organization", { cache: "no-store" }).then((r) => r.json()),
+      fetch("/api/v1/role-profiles", { cache: "no-store" }).then((r) => r.json()),
+      fetch("/api/v1/auth/me", { cache: "no-store" }).then((r) => r.json()),
     ])
       .then(([secJson, orgJson, rpJson, meJson]) => {
+        if (!active) return;
         if (secJson?.success && secJson.data) {
           setAllowEmailInvitations(Boolean(secJson.data.allowEmailInvitations));
           if (secJson.data.holdingOrganization?.name) {
@@ -119,20 +121,20 @@ export default function ProvisionNewUserPage() {
         if (orgJson?.success) {
           const depts = Array.isArray(orgJson.departments)
             ? orgJson.departments.map((d: any) => ({
-                id: d.id,
-                name: d.name,
-                subsidiaryName: d.subsidiaryName,
-              }))
+              id: d.id,
+              name: d.name,
+              subsidiaryName: d.subsidiaryName,
+            }))
             : [];
           setDepartments(depts);
           if (depts.length > 0) setDepartmentId(depts[0].id);
 
           const subs = Array.isArray(orgJson.subsidiaries)
             ? orgJson.subsidiaries.map((s: any) => ({
-                id: s.id,
-                name: s.name,
-                currencyCode: s.currency || s.currencyCode || "KES",
-              }))
+              id: s.id,
+              name: s.name,
+              currencyCode: s.currency || s.currencyCode || "KES",
+            }))
             : [];
           setEntities(subs);
         }
@@ -148,9 +150,15 @@ export default function ProvisionNewUserPage() {
         }
       })
       .catch(() => {
-        setError("Failed to load live departments, entities, and role profiles.");
+        if (active) setError("Unable to load organization options. Please try again.");
       })
-      .finally(() => setLoadingOptions(false));
+      .finally(() => {
+        if (active) setLoadingOptions(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const departmentSelectOptions = React.useMemo<SelectOption[]>(() => {
@@ -171,7 +179,7 @@ export default function ProvisionNewUserPage() {
     if (!callerLockedEntityId) {
       opts.push({
         value: "ALL",
-        label: `Overall / ${holdingOrgName} (Full Access to All Entities)`,
+        label: `Overall / ${holdingOrgName} (All Entities)`,
       });
     }
     for (const ent of entities) {
@@ -195,6 +203,11 @@ export default function ProvisionNewUserPage() {
     [roleProfiles, roleProfileId]
   );
 
+  const selectedEntityLabel = React.useMemo(
+    () => entitySelectOptions.find((e) => e.value === entityId)?.label || "Overall Group Holding",
+    [entitySelectOptions, entityId]
+  );
+
   const handleCopyTempPassword = () => {
     if (!temporaryPassword) return;
     navigator.clipboard.writeText(temporaryPassword);
@@ -205,7 +218,7 @@ export default function ProvisionNewUserPage() {
   const handleCopySummaryCredentials = () => {
     if (!createdSummary) return;
     const text = [
-      `Mkataba CLM Account Credentials`,
+      `Mkataba Account Credentials`,
       `Name: ${createdSummary.name}`,
       `Email: ${createdSummary.email}`,
       `Role Profile: ${createdSummary.roleProfileName}`,
@@ -233,7 +246,7 @@ export default function ProvisionNewUserPage() {
       return;
     }
     if (!roleProfileId) {
-      setError("Please select a System Role Profile from the database.");
+      setError("Please select a System Role Profile.");
       return;
     }
     if (provisioningMode === "direct" && temporaryPassword.trim().length < 8) {
@@ -276,16 +289,16 @@ export default function ProvisionNewUserPage() {
 
   if (createdSummary) {
     return (
-      <div className="max-w-xl mx-auto py-8 space-y-5 animate-in fade-in duration-300">
-        <div className="rounded-2xl border border-emerald-500/30 bg-card p-7 shadow-lg space-y-5">
+      <div className="w-full space-y-5 pb-12 animate-in fade-in duration-300">
+        <div className="rounded-2xl border border-emerald-500/30 bg-card p-7 shadow-sm max-w-2xl space-y-5">
           <div className="flex items-center gap-3">
             <div className="flex size-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600">
               <CheckCircle2 className="size-6" />
             </div>
             <div>
-              <h1 className="text-xl font-black text-foreground">User Account Provisioned</h1>
+              <h1 className="text-xl font-black text-foreground">Account Created Successfully</h1>
               <p className="text-xs text-muted-foreground">
-                Saved to PostgreSQL with scrypt-hashed credentials and entity scope binding.
+                The user can now sign in with the credentials below.
               </p>
             </div>
           </div>
@@ -316,7 +329,7 @@ export default function ProvisionNewUserPage() {
             {createdSummary.temporaryPassword && (
               <div className="pt-2 mt-2 border-t border-border">
                 <div className="text-[11px] font-bold text-muted-foreground mb-1">
-                  Temporary Password (Share Securely)
+                  Temporary Password
                 </div>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm font-bold text-foreground">
@@ -364,9 +377,9 @@ export default function ProvisionNewUserPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5 pb-12 animate-in fade-in duration-300">
+    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-300">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
         <div className="space-y-1">
           <Link
             href="/users"
@@ -379,7 +392,7 @@ export default function ProvisionNewUserPage() {
             Provision New Organization Member
           </h1>
           <p className="text-xs text-muted-foreground font-medium">
-            Create an authorized account scoped to your Holding Group or a specific Operating Entity using database Role Profiles and Departments.
+            Create an authorized user account with entity access controls, department assignment, and role permissions.
           </p>
         </div>
 
@@ -401,299 +414,331 @@ export default function ProvisionNewUserPage() {
 
       {loadingOptions ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center text-xs text-muted-foreground">
-          Loading live Departments, Entities, and Role Profiles from PostgreSQL...
+          Preparing account provisioning form...
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* 1. Provisioning Method Selector */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-2xs">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
-                1. Account Provisioning Method
-              </h2>
-              {!allowEmailInvitations && (
-                <Link
-                  href="/settings"
-                  className="text-[11px] font-bold text-primary hover:underline"
-                >
-                  Email invites disabled in Company Settings →
-                </Link>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setProvisioningMode("direct")}
-                className={cn(
-                  "rounded-xl border p-4 text-left transition-all space-y-1",
-                  provisioningMode === "direct"
-                    ? "border-primary bg-primary/10 ring-1 ring-primary"
-                    : "border-border bg-background hover:bg-muted/40"
-                )}
-              >
-                <div className="flex items-center gap-2 text-xs font-black text-foreground">
-                  <KeyRound className="size-4 text-primary" />
-                  <span>Direct Account Provisioning</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Create the active account immediately with a copyable temporary password and optional first-login reset enforcement.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                disabled={!allowEmailInvitations}
-                onClick={() => allowEmailInvitations && setProvisioningMode("email_invite")}
-                className={cn(
-                  "rounded-xl border p-4 text-left transition-all space-y-1",
-                  !allowEmailInvitations
-                    ? "border-border bg-muted/40 opacity-60 cursor-not-allowed"
-                    : provisioningMode === "email_invite"
-                      ? "border-primary bg-primary/10 ring-1 ring-primary"
-                      : "border-border bg-background hover:bg-muted/40"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2 text-xs font-black text-foreground">
-                  <span className="flex items-center gap-2">
-                    <Mail className="size-4 text-sky-500" />
-                    <span>Email Invitation Link</span>
-                  </span>
-                  {!allowEmailInvitations && (
-                    <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground">
-                      <Lock className="size-2.5" /> Disabled
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  {allowEmailInvitations
-                    ? "Issue a tokenized invitation for the user to activate their account."
-                    : "Disabled by Company Settings. Enable in Settings → Authentication & Provisioning if needed."}
-                </p>
-              </button>
-            </div>
-          </div>
-
-          {/* 2. Identity Details */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-            <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
-              2. Identity &amp; Contact Profile
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Grace Wanjiku"
-                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">Work Email *</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="grace.wanjiku@company.com"
-                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">
-                  Job Title &amp; Designation
-                </label>
-                <input
-                  type="text"
-                  value={jobTitle}
-                  onChange={(e) => setJobTitle(e.target.value)}
-                  placeholder="e.g. Regional Contract Officer"
-                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">Direct Phone</label>
-                <input
-                  type="tel"
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  placeholder="e.g. +254 712 345 678"
-                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Organization / Entity Scope, Department & System Role Profile */}
-          <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-            <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
-              3. Entity Isolation, Department &amp; Role Profile (Database-Backed)
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Entity Scope */}
-              <div className="space-y-1.5 sm:col-span-2">
-                <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Building2 className="size-3.5 text-primary" />
-                  <span>Assigned Organization / Operating Entity *</span>
-                </label>
-                <ModernSelect
-                  value={entityId}
-                  onChange={setEntityId}
-                  options={entitySelectOptions}
-                />
-                <p className="text-[11px] text-muted-foreground">
-                  {entityId === "ALL" ? (
-                    <span className="inline-flex items-center gap-1 text-primary font-semibold">
-                      <Globe className="size-3" />
-                      Overall Group Holding access: This user can view and manage records across ALL operating entities.
-                    </span>
-                  ) : (
-                    <span>
-                      Strict Entity Isolation: This user will <strong>only</strong> see contracts, dashboards, calendar events, and approvals belonging to the selected entity.
-                    </span>
-                  )}
-                </p>
-              </div>
-
-              {/* Department (Live DB Only) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-foreground">Department (From DB)</label>
-                  <Link href="/departments/new" className="text-[10px] font-bold text-primary hover:underline">
-                    + Create Dept
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left 8 Columns: Main Provisioning Form */}
+          <div className="lg:col-span-8 space-y-5">
+            {/* 1. Provisioning Method */}
+            <div className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
+                  1. Account Provisioning Method
+                </h2>
+                {!allowEmailInvitations && (
+                  <Link href="/settings" className="text-[11px] font-bold text-primary hover:underline">
+                    Email invites disabled in Company Settings →
                   </Link>
-                </div>
-                <ModernSelect
-                  value={departmentId}
-                  onChange={setDepartmentId}
-                  options={departmentSelectOptions}
-                />
-              </div>
-
-              {/* Role Profile (Live DB Only) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-foreground">System Role Profile *</label>
-                  <Link href="/users/roles" className="text-[10px] font-bold text-primary hover:underline">
-                    + Manage Profiles
-                  </Link>
-                </div>
-                <ModernSelect
-                  value={roleProfileId}
-                  onChange={setRoleProfileId}
-                  options={roleProfileSelectOptions}
-                />
-                {selectedRoleProfile && (
-                  <p className="text-[11px] text-muted-foreground">
-                    {selectedRoleProfile.description}
-                  </p>
                 )}
               </div>
-            </div>
-          </div>
 
-          {/* 4. Credentials & First-Login Reset Policy */}
-          {provisioningMode === "direct" && (
-            <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-              <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
-                4. Temporary Password &amp; First-Login Security
-              </h2>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">
-                  Temporary Password *
-                </label>
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      required
-                      value={temporaryPassword}
-                      onChange={(e) => setTemporaryPassword(e.target.value)}
-                      className="w-full rounded-xl border border-input bg-background pl-3.5 pr-10 py-2 text-xs font-mono font-bold text-foreground outline-none focus:border-primary"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-2.5 top-2 p-0.5 text-muted-foreground hover:text-foreground"
-                    >
-                      {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setTemporaryPassword(generateClientTempPassword())}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground hover:bg-muted"
-                    title="Generate Strong Password"
-                  >
-                    <RefreshCw className="size-3.5" />
-                    <span>Generate</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCopyTempPassword}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20"
-                  >
-                    {copiedPwd ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                    <span>{copiedPwd ? "Copied!" : "Copy"}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Enforce Password Reset Toggle */}
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-4">
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                    <ShieldCheck className="size-4 text-primary" />
-                    <span>Enforce Password Reset on First Login</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    {mustResetPassword
-                      ? "ON: User will be redirected to Set New Password & Confirm Password immediately upon signing in with the temporary password."
-                      : "OFF: User will sign directly into the workspace using this password without being prompted to change it."}
-                  </p>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={mustResetPassword}
-                  onClick={() => setMustResetPassword((v) => !v)}
+                  onClick={() => setProvisioningMode("direct")}
                   className={cn(
-                    "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-                    mustResetPassword ? "bg-primary" : "bg-muted-foreground/30"
+                    "rounded-xl border p-4 text-left transition-all space-y-1",
+                    provisioningMode === "direct"
+                      ? "border-primary bg-primary/10 ring-1 ring-primary"
+                      : "border-border bg-background hover:bg-muted/40"
                   )}
                 >
-                  <span
-                    className={cn(
-                      "inline-block size-4 transform rounded-full bg-white shadow transition-transform",
-                      mustResetPassword ? "translate-x-6" : "translate-x-1"
+                  <div className="flex items-center gap-2 text-xs font-black text-foreground">
+                    <KeyRound className="size-4 text-primary" />
+                    <span>Direct Account Provisioning</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Activate the account immediately with a copyable temporary password and optional first-login reset.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!allowEmailInvitations}
+                  onClick={() => allowEmailInvitations && setProvisioningMode("email_invite")}
+                  className={cn(
+                    "rounded-xl border p-4 text-left transition-all space-y-1",
+                    !allowEmailInvitations
+                      ? "border-border bg-muted/40 opacity-60 cursor-not-allowed"
+                      : provisioningMode === "email_invite"
+                        ? "border-primary bg-primary/10 ring-1 ring-primary"
+                        : "border-border bg-background hover:bg-muted/40"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-black text-foreground">
+                    <span className="flex items-center gap-2">
+                      <Mail className="size-4 text-sky-500" />
+                      <span>Email Invitation Link</span>
+                    </span>
+                    {!allowEmailInvitations && (
+                      <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground">
+                        <Lock className="size-2.5" /> Disabled
+                      </span>
                     )}
-                  />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {allowEmailInvitations
+                      ? "Send an email invitation link for self-service activation."
+                      : "Disabled in Company Settings."}
+                  </p>
                 </button>
               </div>
             </div>
-          )}
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-3">
-            <Link
-              href="/users"
-              className="rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-foreground hover:bg-muted"
-            >
-              Cancel
-            </Link>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
-            >
-              <UserPlus className="size-4" />
-              <span>{submitting ? "Provisioning Account..." : "Provision Account"}</span>
-            </button>
+            {/* 2. Identity Details */}
+            <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+              <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
+                2. Identity &amp; Contact Profile
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Grace Wanjiku"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">Work Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="grace.wanjiku@company.com"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">
+                    Job Title &amp; Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    placeholder="e.g. Regional Contract Officer"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">Direct Phone</label>
+                  <input
+                    type="tel"
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    placeholder="e.g. +254 712 345 678"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-xs text-foreground outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Entity Scope, Department & System Role Profile */}
+            <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+              <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
+                3. Organization Entity, Department &amp; Role Profile
+              </h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                    <Building2 className="size-3.5 text-primary" />
+                    <span>Assigned Organization / Operating Entity *</span>
+                  </label>
+                  <ModernSelect
+                    value={entityId}
+                    onChange={setEntityId}
+                    options={entitySelectOptions}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    {entityId === "ALL" ? (
+                      <span className="inline-flex items-center gap-1 text-primary font-semibold">
+                        <Globe className="size-3" />
+                        Overall Holding access: User can view and manage records across all operating entities.
+                      </span>
+                    ) : (
+                      <span>
+                        Scoped Entity access: User will only see contracts, dashboards, calendar events, and approvals for the selected entity.
+                      </span>
+                    )}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-foreground">Department</label>
+                    <Link href="/departments/new" className="text-[10px] font-bold text-primary hover:underline">
+                      + Create Dept
+                    </Link>
+                  </div>
+                  <ModernSelect
+                    value={departmentId}
+                    onChange={setDepartmentId}
+                    options={departmentSelectOptions}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-foreground">System Role Profile *</label>
+                    <Link href="/users/roles" className="text-[10px] font-bold text-primary hover:underline">
+                      + Manage Profiles
+                    </Link>
+                  </div>
+                  <ModernSelect
+                    value={roleProfileId}
+                    onChange={setRoleProfileId}
+                    options={roleProfileSelectOptions}
+                  />
+                  {selectedRoleProfile && (
+                    <p className="text-[11px] text-muted-foreground">
+                      {selectedRoleProfile.description}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Credentials */}
+            {provisioningMode === "direct" && (
+              <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+                <h2 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
+                  4. Temporary Password &amp; First-Login Policy
+                </h2>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">
+                    Temporary Password *
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        value={temporaryPassword}
+                        onChange={(e) => setTemporaryPassword(e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background pl-3.5 pr-10 py-2 text-xs font-mono font-bold text-foreground outline-none focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-2.5 top-2 p-0.5 text-muted-foreground hover:text-foreground"
+                      >
+                        {showPassword ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTemporaryPassword(generateClientTempPassword())}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground hover:bg-muted"
+                    >
+                      <RefreshCw className="size-3.5" />
+                      <span>Generate</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyTempPassword}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/20"
+                    >
+                      {copiedPwd ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                      <span>{copiedPwd ? "Copied!" : "Copy"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-4">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      <ShieldCheck className="size-4 text-primary" />
+                      <span>Enforce Password Reset on First Login</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {mustResetPassword
+                        ? "User will be prompted to set and confirm a new personal password on first sign-in."
+                        : "User will sign directly into the workspace using this password."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={mustResetPassword}
+                    onClick={() => setMustResetPassword((v) => !v)}
+                    className={cn(
+                      "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
+                      mustResetPassword ? "bg-primary" : "bg-muted-foreground/30"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "inline-block size-4 transform rounded-full bg-white shadow transition-transform",
+                        mustResetPassword ? "translate-x-6" : "translate-x-1"
+                      )}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right 4 Columns: Live Provisioning Summary & Submit */}
+          <div className="lg:col-span-4 space-y-4 sticky top-4">
+            <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+              <h3 className="text-sm font-black text-foreground flex items-center gap-2">
+                <ShieldCheck className="size-4 text-primary" />
+                <span>Access Summary</span>
+              </h3>
+              <div className="space-y-2.5 text-xs">
+                <div className="flex justify-between gap-2 pb-2 border-b border-border">
+                  <span className="text-muted-foreground">Member</span>
+                  <span className="font-bold text-foreground truncate">{name || "—"}</span>
+                </div>
+                <div className="flex justify-between gap-2 pb-2 border-b border-border">
+                  <span className="text-muted-foreground">Work Email</span>
+                  <span className="font-bold text-foreground truncate">{email || "—"}</span>
+                </div>
+                <div className="flex justify-between gap-2 pb-2 border-b border-border">
+                  <span className="text-muted-foreground">Entity Scope</span>
+                  <span className="font-bold text-primary text-right truncate max-w-[180px]">
+                    {selectedEntityLabel}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 pb-2 border-b border-border">
+                  <span className="text-muted-foreground">Role Profile</span>
+                  <span className="font-bold text-foreground text-right truncate max-w-[180px]">
+                    {selectedRoleProfile?.name || "—"}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">First-Login Reset</span>
+                  <span className="font-bold text-foreground">
+                    {mustResetPassword ? "Enforced" : "Optional"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-2 space-y-2">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
+                >
+                  <UserPlus className="size-4" />
+                  <span>{submitting ? "Creating Account..." : "Provision Account"}</span>
+                </button>
+                <Link
+                  href="/users"
+                  className="w-full inline-flex items-center justify-center rounded-xl border border-border px-4 py-2 text-xs font-bold text-foreground hover:bg-muted"
+                >
+                  Cancel
+                </Link>
+              </div>
+            </div>
           </div>
         </form>
       )}

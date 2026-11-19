@@ -62,8 +62,8 @@ export default function RoleProfilesPage() {
     setLoading(true);
     try {
       const [rpRes, meRes] = await Promise.all([
-        fetch("/api/v1/role-profiles"),
-        fetch("/api/v1/auth/me"),
+        fetch("/api/v1/role-profiles", { cache: "no-store" }),
+        fetch("/api/v1/auth/me", { cache: "no-store" }),
       ]);
       const rpJson = await rpRes.json();
       const meJson = await meRes.json();
@@ -195,7 +195,7 @@ export default function RoleProfilesPage() {
             </span>
           </div>
           <p className="text-xs text-muted-foreground font-medium">
-            Create and manage database-backed Role Profiles. Only Role Profiles configured here appear when provisioning users.
+            Create and manage system Role Profiles. Only Role Profiles configured here appear when provisioning users.
           </p>
         </div>
 
@@ -231,7 +231,7 @@ export default function RoleProfilesPage() {
 
       {loading ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center text-xs text-muted-foreground">
-          Loading Role Profiles from PostgreSQL...
+          Loading Role Profiles...
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

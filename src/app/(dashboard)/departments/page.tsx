@@ -79,15 +79,18 @@ function DepartmentsDirectoryContent() {
   const [subSearchQuery, setSubSearchQuery] = React.useState("");
 
   React.useEffect(() => {
-    fetch("/api/v1/organization")
+    let active = true;
+    fetch("/api/v1/organization", { cache: "no-store" })
       .then((r) => r.json())
       .then((json) => {
-        if (json?.success) {
-          if (Array.isArray(json.departments)) setDepartments(json.departments);
-          if (Array.isArray(json.subsidiaries)) setSubsidiaries(json.subsidiaries);
-        }
+        if (!active || !json?.success) return;
+        if (Array.isArray(json.departments)) setDepartments(json.departments);
+        if (Array.isArray(json.subsidiaries)) setSubsidiaries(json.subsidiaries);
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const dynamicSubsidiaryOptions: SelectOption[] = React.useMemo(() => {

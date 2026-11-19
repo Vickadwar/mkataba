@@ -57,20 +57,29 @@ export default function SubsidiariesDirectoryPage() {
   const [currentPage, setCurrentPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(10);
 
+  const [loading, setLoading] = React.useState(true);
+
   React.useEffect(() => {
-    fetch("/api/v1/organization")
+    let active = true;
+    setLoading(true);
+    fetch("/api/v1/organization", { cache: "no-store" })
       .then((r) => r.json())
       .then((json) => {
-        if (json?.success) {
-          if (Array.isArray(json.subsidiaries)) {
-            setSubsidiaries(json.subsidiaries);
-          }
-          if (Array.isArray(json.departments)) {
-            setDepartmentsCount(json.departments.length);
-          }
+        if (!active || !json?.success) return;
+        if (Array.isArray(json.subsidiaries)) {
+          setSubsidiaries(json.subsidiaries);
+        }
+        if (Array.isArray(json.departments)) {
+          setDepartmentsCount(json.departments.length);
         }
       })
-      .catch(() => { });
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Filtered subsidiaries
@@ -182,10 +191,10 @@ export default function SubsidiariesDirectoryPage() {
 
           <Link
             href="/departments/subsidiaries/new"
-            className="flex items-center gap-1.5 rounded-xl bg-foreground px-4 py-2 text-xs font-bold text-background shadow-sm hover:opacity-90 transition-all active:scale-[0.98]"
+            className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 transition-all active:scale-[0.98]"
           >
             <Plus className="size-4" />
-            <span>+ Register Legal Entity</span>
+            <span>Register Legal Entity</span>
           </Link>
         </div>
       </div>

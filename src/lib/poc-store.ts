@@ -483,14 +483,22 @@ export async function fetchAllAgreementsFromDb(
     const mapped = rawAgreements.map((row) => {
     const cType = typeMap.get(row.contractTypeId);
     const counterparty = companyMap.get(row.counterpartyId);
-    const internalSub = row.internalEntityId
-      ? companyMap.get(row.internalEntityId)
-      : undefined;
-    const creator = row.createdBy ? userMap.get(row.createdBy) : undefined;
-
     const metaRows = allMeta.filter((m) => m.agreementId === row.id);
     const dossierMeta = (metaRows.find((m) => m.key === 'poc_dossier')?.value ||
       {}) as Record<string, any>;
+    const resolvedSubId =
+      row.internalEntityId ||
+      (typeof dossierMeta.subsidiaryId === 'string' ? dossierMeta.subsidiaryId : undefined);
+    const internalSub =
+      (resolvedSubId ? companyMap.get(resolvedSubId) : undefined) ||
+      (dossierMeta.subsidiaryName
+        ? allCompanies.find(
+            (c) =>
+              c.isInternalEntity &&
+              c.name.toLowerCase() === String(dossierMeta.subsidiaryName).toLowerCase()
+          )
+        : undefined);
+    const creator = row.createdBy ? userMap.get(row.createdBy) : undefined;
 
     const rowDocs = allDocs.filter((d) => d.agreementId === row.id);
     const rowVersions = allVersions.filter((v) => v.agreementId === row.id);
@@ -724,8 +732,8 @@ export async function fetchAllAgreementsFromDb(
       workflowName:
         dossierMeta.workflowName ||
         'Standard 5-Stage HQ Officer → HOD → Legal → Signatures → HOD Adoption',
-      subsidiaryId: row.internalEntityId || undefined,
-      subsidiaryName: internalSub?.name || 'Mkataba Kenya Operations Ltd',
+      subsidiaryId: internalSub?.id || row.internalEntityId || undefined,
+      subsidiaryName: internalSub?.name || dossierMeta.subsidiaryName || 'Unassigned Entity',
       department,
       effectiveDate,
       expirationDate,

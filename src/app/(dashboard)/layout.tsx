@@ -167,10 +167,10 @@ export default function DashboardLayout({
 
   React.useEffect(() => {
     let active = true;
-    fetch("/api/v1/auth/me")
+    fetch("/api/v1/auth/me", { cache: "no-store" })
       .then(async (res) => {
         if (res.status === 401) {
-          router.replace(`/auth/login?next=${encodeURIComponent(pathname || "/overview")}`);
+          router.replace(`/auth/login?next=${encodeURIComponent(window.location.pathname || "/overview")}`);
           return null;
         }
         return res.json();
@@ -204,16 +204,20 @@ export default function DashboardLayout({
     return () => {
       active = false;
     };
-  }, [router, pathname]);
+  }, [router]);
 
   const handleLogout = async () => {
+    try {
+      sessionStorage.clear();
+    } catch {
+      // Ignore
+    }
     try {
       await fetch("/api/v1/auth/logout", { method: "POST" });
     } catch {
       // Ignore network errors
     }
-    router.push("/auth/login");
-    router.refresh();
+    window.location.href = "/auth/login";
   };
 
   const handleSwitchEntity = async (nextEntityId: string) => {
@@ -673,16 +677,6 @@ export default function DashboardLayout({
               <kbd className="hidden sm:inline-flex items-center rounded border border-border bg-muted px-1 text-[9px] font-mono text-muted-foreground">
                 ⌘K
               </kbd>
-            </button>
-
-            {/* Upload Action Trigger */}
-            <button
-              onClick={() => setUploadModalOpen(true)}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
-              title="Upload Contract Document"
-            >
-              <UploadCloud className="size-3.5 text-muted-foreground" />
-              <span className="hidden sm:inline">Upload Document</span>
             </button>
 
             {/* Notifications Trigger */}

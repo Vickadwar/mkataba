@@ -332,7 +332,7 @@ function NewDepartmentContent() {
 
     setIsSubmitting(false);
     setSuccessMessage(
-      `Department "${name}" (${code}) with naming series "${finalNamingSeries}" provisioned in PostgreSQL! Redirecting...`
+      `Department "${name}" (${code}) with naming series "${finalNamingSeries}" created successfully! Redirecting...`
     );
 
     setTimeout(() => {
@@ -570,7 +570,7 @@ function NewDepartmentContent() {
                         className={cn(
                           "rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors",
                           namingSeriesPrefix === series
-                            ? "border-foreground bg-foreground text-background"
+                            ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-background text-foreground hover:bg-muted"
                         )}
                       >
@@ -963,7 +963,7 @@ function NewDepartmentContent() {
                     aria-checked={sw.checked}
                     className={cn(
                       "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-                      sw.checked ? "bg-foreground" : "bg-muted-foreground/30"
+                      sw.checked ? "bg-primary" : "bg-muted-foreground/30"
                     )}
                   >
                     <span

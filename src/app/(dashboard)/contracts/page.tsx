@@ -84,15 +84,10 @@ export default function ContractsPage() {
   const loadContracts = React.useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/poc/contracts");
+      const res = await fetch("/api/v1/contracts", { cache: "no-store" });
       const json = await res.json();
       if (json?.success && Array.isArray(json.data)) {
         setAgreements(json.data);
-        try {
-          sessionStorage.setItem("mkataba_contracts_cache", JSON.stringify(json.data));
-        } catch {
-          // Ignore
-        }
       }
       if (json?.success && Array.isArray(json.contractTypes)) {
         setDbContractTypes(json.contractTypes);
@@ -105,18 +100,6 @@ export default function ContractsPage() {
   }, []);
 
   React.useEffect(() => {
-    try {
-      const cached = sessionStorage.getItem("mkataba_contracts_cache");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed)) {
-          setAgreements(parsed);
-          setLoading(false);
-        }
-      }
-    } catch {
-      // Ignore
-    }
     loadContracts();
   }, [loadContracts]);
 
@@ -233,7 +216,7 @@ export default function ContractsPage() {
 
           <Link
             href="/contracts/new"
-            className="flex items-center gap-1.5 rounded-lg bg-foreground px-3.5 py-2 text-xs font-bold text-background hover:opacity-90 transition-all"
+            className="flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-all shadow-xs"
           >
             <Plus className="size-3.5" />
             <span>New Contract</span>
@@ -343,7 +326,7 @@ export default function ContractsPage() {
             className={cn(
               "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all",
               maskFinancials
-                ? "border-foreground bg-foreground text-background"
+                ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-background text-muted-foreground hover:text-foreground"
             )}
             title={maskFinancials ? "Sensitive financials masked" : "Click to mask sensitive financials"}
@@ -359,7 +342,7 @@ export default function ContractsPage() {
               className={cn(
                 "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
                 viewMode === "table"
-                  ? "bg-foreground text-background font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -372,7 +355,7 @@ export default function ContractsPage() {
               className={cn(
                 "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
                 viewMode === "kanban"
-                  ? "bg-foreground text-background font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -385,7 +368,7 @@ export default function ContractsPage() {
               className={cn(
                 "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
                 viewMode === "grid"
-                  ? "bg-foreground text-background font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -427,7 +410,7 @@ export default function ContractsPage() {
                       </div>
                       <Link
                         href="/contracts/new"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-4 py-2 text-xs font-bold text-background hover:opacity-90 transition-all"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-all shadow-xs"
                       >
                         <Plus className="size-3.5" />
                         <span>+ Create New Contract</span>

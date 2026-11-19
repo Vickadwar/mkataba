@@ -65,7 +65,7 @@ export default function OverviewPage() {
   const loadOverviewFromDb = React.useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/poc/overview");
+      const res = await fetch("/api/v1/overview", { cache: "no-store" });
       const json = await res.json();
       if (json?.success) {
         if (Array.isArray(json.agreements)) {
@@ -73,17 +73,6 @@ export default function OverviewPage() {
         }
         if (json.metrics) {
           setMetrics(json.metrics);
-        }
-        try {
-          sessionStorage.setItem(
-            "mkataba_overview_cache",
-            JSON.stringify({
-              agreements: json.agreements || [],
-              metrics: json.metrics || null,
-            })
-          );
-        } catch {
-          // Ignore storage quota
         }
       }
     } catch {
@@ -94,17 +83,6 @@ export default function OverviewPage() {
   }, []);
 
   React.useEffect(() => {
-    try {
-      const cached = sessionStorage.getItem("mkataba_overview_cache");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed?.agreements)) setAgreements(parsed.agreements);
-        if (parsed?.metrics) setMetrics(parsed.metrics);
-        setLoading(false);
-      }
-    } catch {
-      // Ignore
-    }
     loadOverviewFromDb();
   }, [loadOverviewFromDb]);
 
