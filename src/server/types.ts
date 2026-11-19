@@ -3,18 +3,6 @@
  * DOMAIN: Hono API Server Types & Context Definitions
  * FILE: src/server/types.ts
  * ============================================================================
- * 
- * WHY WE NEED THIS FILE:
- * An enterprise API layer requires strictly-typed request contexts so that
- * route handlers, middleware guards, and CRUD controllers have instant, compile-time
- * access to the currently authenticated user, active tenant organization, and
- * session telemetry.
- * 
- * WHAT THIS FILE DOES EXCLUSIVELY:
- * - Defines `AppBindings`: Environment variables and contextual state for Hono.
- * - Defines `AuthUser`: The canonical user object passed down by Better Auth.
- * - Defines `AuthSession`: The active cryptographic session token context.
- * - Exports the `AppHono` type used by all domain routers across the system.
  */
 
 import type { Hono } from 'hono';
@@ -32,6 +20,7 @@ export interface AuthUser {
   phoneNumber?: string | null;
   jobTitle?: string | null;
   twoFactorEnabled?: boolean;
+  mustResetPassword?: boolean;
   banned?: boolean;
 }
 
@@ -49,6 +38,16 @@ export interface AppVariables {
   user: AuthUser | null;
   session: AuthSession | null;
   organizationId: string | null;
+  permissions: string[];
+  isAdmin: boolean;
+  roleProfileId: string | null;
+  roleProfileName: string | null;
+  /**
+   * null => Overall / Group Holding (unrestricted access across all entities)
+   * uuid => Strictly restricted to this operating entity (companies.id)
+   */
+  allowedEntityId: string | null;
+  allowedEntityName: string | null;
   requestId: string;
 }
 

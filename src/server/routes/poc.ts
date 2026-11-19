@@ -37,8 +37,14 @@ import { uploadContractFileToStorage } from '@/lib/supabase-admin';
 import { db } from '@/db';
 import * as schema from '@/db/schema';
 import { eq, and, desc, isNull, asc } from 'drizzle-orm';
+import { resolveEffectiveEntityId } from '../middleware/auth-guard';
 
 export const pocRouter = new Hono<AppBindings>();
+
+function filterAgreementsByEntity(agreements: PocAgreement[], entityId: string | null): PocAgreement[] {
+  if (!entityId) return agreements;
+  return agreements.filter((a) => a.subsidiaryId === entityId);
+}
 
 // ----------------------------------------------------------------------------
 // 1. AUTHENTICATION & OPTIONAL TOTP 2FA (BACKED BY POSTGRESQL)
@@ -306,13 +312,19 @@ pocRouter.post('/auth/2fa/verify', async (c) => {
 // ----------------------------------------------------------------------------
 
 pocRouter.get('/overview', async (c) => {
-  const agreements = await fetchAllAgreementsFromDb();
-  const calEvents = await db
+  const effectiveEntityId = resolveEffectiveEntityId(c);
+  const allAgreements = await fetchAllAgreementsFromDb();
+  const agreements = filterAgreementsByEntity(allAgreements, effectiveEntityId);
+  const allowedAgreementIds = new Set(agreements.map((a) => a.id));
+  const rawCalEvents = await db
     .select()
     .from(schema.calendarEvents)
     .where(isNull(schema.calendarEvents.deletedAt))
     .orderBy(asc(schema.calendarEvents.startAt))
-    .limit(10);
+    .limit(20);
+  const calEvents = effectiveEntityId
+    ? rawCalEvents.filter((e) => !e.agreementId || allowedAgreementIds.has(e.agreementId)).slice(0, 10)
+    : rawCalEvents.slice(0, 10);
 
   // Convert all values to KES equivalent for portfolio TCV summary (1 USD ≈ 130 KES, 1 UGX ≈ 0.035 KES)
   const totalTcvKes = agreements.reduce((sum, a) => {
@@ -438,7 +450,9 @@ async function ensureCompaniesDeduplicated() {
 
 pocRouter.get('/contracts', async (c) => {
   await ensureCompaniesDeduplicated();
-  const [agreements, contractTypes, companies, allContacts] = await Promise.all([
+  const effectiveEntityId = resolveEffectiveEntityId(c);
+  const lockedEntityId = c.get('allowedEntityId');
+  const [allAgreements, contractTypes, companies, allContacts] = await Promise.all([
     fetchAllAgreementsFromDb(),
     db
       .select()
@@ -453,6 +467,7 @@ pocRouter.get('/contracts', async (c) => {
       .from(schema.contacts)
       .where(isNull(schema.contacts.deletedAt)),
   ]);
+  const agreements = filterAgreementsByEntity(allAgreements, effectiveEntityId);
 
   const seenExt = new Set<string>();
   const uniqueCounterparties = companies
@@ -504,21 +519,35 @@ pocRouter.get('/contracts', async (c) => {
       description: t.description || '',
     })),
     counterparties: uniqueCounterparties,
-    subsidiaries: companies.filter((comp) => comp.isInternalEntity),
+    subsidiaries: companies.filter(
+      (comp) => comp.isInternalEntity && (!lockedEntityId || comp.id === lockedEntityId)
+    ),
   });
 });
 
 pocRouter.get('/contracts/:id', async (c) => {
   const id = c.req.param('id');
+  const lockedEntityId = c.get('allowedEntityId');
   const agreements = await fetchAllAgreementsFromDb();
-  const found =
-    agreements.find((a) => a.id === id || a.contractNumber === id) ||
-    agreements[0];
+  const found = agreements.find((a) => a.id === id || a.contractNumber === id);
 
   if (!found) {
     return c.json(
-      { success: false, error: { message: 'No contracts found in database.' } },
+      { success: false, error: { message: 'Contract not found.' } },
       404
+    );
+  }
+
+  if (lockedEntityId && found.subsidiaryId && found.subsidiaryId !== lockedEntityId) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'ENTITY_ACCESS_DENIED',
+          message: 'This contract belongs to another operating entity outside your assigned access scope.',
+        },
+      },
+      403
     );
   }
 
@@ -595,19 +624,24 @@ pocRouter.post('/contracts', async (c) => {
       allCompanies.find((comp) => !comp.isInternalEntity) || allCompanies[0];
   }
 
-  // Resolve Internal Subsidiary
+  // Resolve Internal Subsidiary (strictly lock to user's assigned entity if entity-scoped)
+  const lockedEntityId = c.get('allowedEntityId');
+  const requestedSubId = lockedEntityId || body.subsidiaryId;
   const internalSub =
     allCompanies.find(
-      (comp) => comp.isInternalEntity && comp.id === body.subsidiaryId
+      (comp) => comp.isInternalEntity && comp.id === requestedSubId
     ) || allCompanies.find((comp) => comp.isInternalEntity);
 
   // Resolve Creator User
+  const authedUser = c.get('user');
   const allUsers = await db.select().from(schema.users);
-  const assignedOwner = body.assignedOwner || 'Amina Al-Mansoor';
+  const assignedOwner = body.assignedOwner || authedUser?.name || 'Amina Al-Mansoor';
   const creatorUser =
+    (authedUser ? allUsers.find((u) => u.id === authedUser.id) : null) ||
     allUsers.find((u) =>
       u.name.toLowerCase().includes(assignedOwner.toLowerCase().split(' ')[0])
-    ) || allUsers[0];
+    ) ||
+    allUsers[0];
 
   const contractNumber =
     body.contractNumber || `MKT-2026-${Math.floor(100 + Math.random() * 900)}`;
@@ -2242,8 +2276,10 @@ async function ensureOrganizationUnitsSeeded(orgId: string) {
 pocRouter.get('/organization', async (c) => {
   const org = await getOrCreateRootOrganization();
   await ensureOrganizationUnitsSeeded(org.id);
+  const effectiveEntityId = resolveEffectiveEntityId(c);
+  const lockedEntityId = c.get('allowedEntityId');
 
-  const [dbDepts, dbTeams, dbSubs, dbUsers, allAgreements, deptProfiles] =
+  const [dbDepts, dbTeams, rawDbSubs, dbUsers, rawAgreements, deptProfiles] =
     await Promise.all([
       db
         .select()
@@ -2264,6 +2300,10 @@ pocRouter.get('/organization', async (c) => {
       fetchAllAgreementsFromDb(),
       getDepartmentProfilesMap(org.id),
     ]);
+  const dbSubs = lockedEntityId
+    ? rawDbSubs.filter((s) => s.id === lockedEntityId)
+    : rawDbSubs;
+  const allAgreements = filterAgreementsByEntity(rawAgreements, effectiveEntityId);
 
   const subsidiaries = dbSubs.map((s) => {
     const subAgreements = allAgreements.filter(
@@ -2994,7 +3034,9 @@ pocRouter.post('/subsidiaries', async (c) => {
 // ----------------------------------------------------------------------------
 
 pocRouter.get('/calendar', async (c) => {
-  const [calEvents, agreements, dbSubs] = await Promise.all([
+  const effectiveEntityId = resolveEffectiveEntityId(c);
+  const lockedEntityId = c.get('allowedEntityId');
+  const [rawCalEvents, rawAgreements, rawDbSubs] = await Promise.all([
     db
       .select()
       .from(schema.calendarEvents)
@@ -3011,6 +3053,14 @@ pocRouter.get('/calendar', async (c) => {
         )
       ),
   ]);
+  const agreements = filterAgreementsByEntity(rawAgreements, effectiveEntityId);
+  const allowedAgreementIds = new Set(agreements.map((a) => a.id));
+  const calEvents = effectiveEntityId
+    ? rawCalEvents.filter((evt) => evt.agreementId && allowedAgreementIds.has(evt.agreementId))
+    : rawCalEvents;
+  const dbSubs = lockedEntityId
+    ? rawDbSubs.filter((s) => s.id === lockedEntityId)
+    : rawDbSubs;
 
   const agrMap = new Map(agreements.map((a) => [a.id, a]));
 
@@ -3351,15 +3401,21 @@ pocRouter.delete('/workflows/:id', async (c) => {
 // ----------------------------------------------------------------------------
 
 pocRouter.get('/inbox', async (c) => {
-  const [agreements, calEvents] = await Promise.all([
+  const effectiveEntityId = resolveEffectiveEntityId(c);
+  const [rawAgreements, rawCalEvents] = await Promise.all([
     fetchAllAgreementsFromDb(),
     db
       .select()
       .from(schema.calendarEvents)
       .where(isNull(schema.calendarEvents.deletedAt))
       .orderBy(asc(schema.calendarEvents.startAt))
-      .limit(10),
+      .limit(20),
   ]);
+  const agreements = filterAgreementsByEntity(rawAgreements, effectiveEntityId);
+  const allowedAgrIds = new Set(agreements.map((a) => a.id));
+  const calEvents = effectiveEntityId
+    ? rawCalEvents.filter((e) => e.agreementId && allowedAgrIds.has(e.agreementId)).slice(0, 10)
+    : rawCalEvents.slice(0, 10);
 
   const items: any[] = [];
 

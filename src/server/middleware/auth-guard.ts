@@ -1,160 +1,363 @@
 /**
  * ============================================================================
- * DOMAIN: Authentication & Enterprise IAM Authorization Middleware
+ * DOMAIN: Production Authentication & Enterprise IAM Authorization Middleware
  * FILE: src/server/middleware/auth-guard.ts
  * ============================================================================
- * 
- * Bridges Better Auth session cookies/bearer tokens AND POC user headers/cookies
- * with our SAP/Frappe-inspired Enterprise IAM engine and Supabase PostgreSQL.
+ *
+ * Enforces real PostgreSQL session cookies (`mkataba_session`), resolves
+ * database-backed Role Profile permissions, and computes row-level Entity
+ * Scoping (`user_permission_restrictions` -> Overall Holding vs. Subsidiary).
  */
 
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import type { AppBindings, AuthUser, AuthSession } from '../types';
-import { auth } from '@/lib/auth';
 import { canUserAccessModule } from '@/lib/enterprise-iam';
 import type { EnterpriseModule } from '@/db/schema/enums';
 import { db } from '@/db';
 import * as schema from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
+import {
+  ACTIVE_ENTITY_COOKIE,
+  SESSION_COOKIE_NAME,
+  hasPermission,
+  isAdminPermissions,
+  parseCookies,
+} from '@/lib/auth-crypto';
 
-let cachedFallbackContext: {
-  user: AuthUser;
-  orgId: string;
-  fetchedAt: number;
-} | null = null;
-
-async function resolveDefaultTenantContext(emailHint?: string | null) {
-  if (
-    !emailHint &&
-    cachedFallbackContext &&
-    Date.now() - cachedFallbackContext.fetchedAt < 300_000
-  ) {
-    return cachedFallbackContext;
+/**
+ * Fallback permission set derived from `users.role` only when a user has not yet
+ * been linked to an explicit `role_profiles` entry in `user_security_profiles`.
+ */
+function inferDefaultPermissionsFromRole(role: string | null | undefined): string[] {
+  const r = (role || '').toLowerCase();
+  if (r === 'super_admin' || r === 'admin' || r === 'group_general_counsel') {
+    return ['*'];
   }
+  if (r === 'executive' || r === 'cfo') {
+    return [
+      'contracts.read',
+      'contracts.approve',
+      'contracts.execute',
+      'contracts.download',
+      'users.view',
+      'audit.view',
+    ];
+  }
+  if (r === 'legal_counsel' || r === 'senior_legal_counsel') {
+    return [
+      'contracts.read',
+      'contracts.create',
+      'contracts.edit',
+      'contracts.approve',
+      'contracts.execute',
+      'contracts.download',
+      'templates.manage',
+      'workflows.manage',
+      'counterparties.manage',
+      'users.view',
+    ];
+  }
+  if (r === 'auditor') {
+    return ['contracts.read', 'users.view', 'audit.view'];
+  }
+  return [
+    'contracts.read',
+    'contracts.create',
+    'contracts.edit',
+    'contracts.download',
+    'counterparties.manage',
+  ];
+}
 
-  try {
-    let [org] = await db
+export async function resolveUserSecurityContext(
+  userId: string,
+  organizationId: string,
+  fallbackRole: string
+): Promise<{
+  permissions: string[];
+  isAdmin: boolean;
+  roleProfileId: string | null;
+  roleProfileName: string | null;
+  allowedEntityId: string | null;
+  allowedEntityName: string | null;
+}> {
+  let permissions: string[] = [];
+  let roleProfileId: string | null = null;
+  let roleProfileName: string | null = null;
+
+  // 1. Check user_security_profiles -> role_profiles -> role_profile_roles -> roles
+  const [secProfile] = await db
+    .select()
+    .from(schema.userSecurityProfiles)
+    .where(
+      and(
+        eq(schema.userSecurityProfiles.userId, userId),
+        eq(schema.userSecurityProfiles.organizationId, organizationId)
+      )
+    )
+    .limit(1);
+
+  if (secProfile?.roleProfileId) {
+    const [rp] = await db
       .select()
-      .from(schema.organizations)
-      .where(eq(schema.organizations.slug, 'mkataba-holdings'))
+      .from(schema.roleProfiles)
+      .where(eq(schema.roleProfiles.id, secProfile.roleProfileId))
       .limit(1);
 
-    if (!org) {
-      [org] = await db.select().from(schema.organizations).limit(1);
-    }
+    if (rp) {
+      roleProfileId = rp.id;
+      roleProfileName = rp.name;
 
-    let [dbUser] = emailHint
-      ? await db
-          .select()
-          .from(schema.users)
-          .where(eq(schema.users.email, emailHint))
-          .limit(1)
-      : [];
+      const linkedRoles = await db
+        .select({ permissions: schema.roles.permissions })
+        .from(schema.roleProfileRoles)
+        .innerJoin(schema.roles, eq(schema.roleProfileRoles.roleId, schema.roles.id))
+        .where(eq(schema.roleProfileRoles.roleProfileId, rp.id));
 
-    if (!dbUser) {
-      [dbUser] = await db.select().from(schema.users).limit(1);
-    }
-
-    if (org && dbUser) {
-      const ctx = {
-        user: {
-          id: dbUser.id,
-          name: dbUser.name,
-          email: dbUser.email,
-          role: dbUser.role || 'super_admin',
-          organizationId: org.id,
-          departmentId: dbUser.departmentId,
-          twoFactorEnabled: dbUser.twoFactorEnabled,
-          banned: dbUser.banned,
-          status: dbUser.status,
-        } as AuthUser,
-        orgId: org.id,
-        fetchedAt: Date.now(),
-      };
-      if (!emailHint) {
-        cachedFallbackContext = ctx;
+      const permSet = new Set<string>();
+      for (const row of linkedRoles) {
+        if (Array.isArray(row.permissions)) {
+          for (const p of row.permissions) {
+            if (typeof p === 'string') permSet.add(p);
+          }
+        }
       }
-      return ctx;
+      permissions = Array.from(permSet);
     }
-  } catch {
-    // Ignore DB lookup errors
   }
 
-  return null;
+  // 2. Also merge direct user_roles assignments
+  const directRoles = await db
+    .select({ permissions: schema.roles.permissions })
+    .from(schema.userRoles)
+    .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))
+    .where(eq(schema.userRoles.userId, userId));
+
+  if (directRoles.length > 0) {
+    const permSet = new Set<string>(permissions);
+    for (const row of directRoles) {
+      if (Array.isArray(row.permissions)) {
+        for (const p of row.permissions) {
+          if (typeof p === 'string') permSet.add(p);
+        }
+      }
+    }
+    permissions = Array.from(permSet);
+  }
+
+  if (permissions.length === 0) {
+    permissions = inferDefaultPermissionsFromRole(fallbackRole);
+  }
+
+  // 3. Resolve Entity Scope Restriction (`user_permission_restrictions` where restrictedDocType = 'entity')
+  let allowedEntityId: string | null = null;
+  let allowedEntityName: string | null = null;
+
+  const [entityRestriction] = await db
+    .select()
+    .from(schema.userPermissionRestrictions)
+    .where(
+      and(
+        eq(schema.userPermissionRestrictions.userId, userId),
+        eq(schema.userPermissionRestrictions.organizationId, organizationId),
+        inArray(schema.userPermissionRestrictions.restrictedDocType, ['entity', 'company']),
+        eq(schema.userPermissionRestrictions.allowAccess, true)
+      )
+    )
+    .limit(1);
+
+  if (
+    entityRestriction?.restrictedDocValue &&
+    entityRestriction.restrictedDocValue !== 'ALL'
+  ) {
+    allowedEntityId = entityRestriction.restrictedDocValue;
+    const [entityCompany] = await db
+      .select({ name: schema.companies.name })
+      .from(schema.companies)
+      .where(eq(schema.companies.id, allowedEntityId))
+      .limit(1);
+    allowedEntityName = entityCompany?.name || 'Scoped Entity';
+  }
+
+  const isAdmin = isAdminPermissions(permissions, fallbackRole);
+
+  return {
+    permissions,
+    isAdmin,
+    roleProfileId,
+    roleProfileName,
+    allowedEntityId,
+    allowedEntityName,
+  };
+}
+
+function isPublicApiRoute(path: string): boolean {
+  if (
+    path === '/api/health' ||
+    path === '/api/docs' ||
+    path === '/api/openapi.json'
+  ) {
+    return true;
+  }
+
+  const publicAuthSuffixes = [
+    '/auth/login',
+    '/auth/logout',
+    '/auth/change-password/status',
+    '/auth/change-password',
+    '/auth/2fa/status',
+    '/auth/2fa/enable',
+    '/auth/2fa/verify',
+  ];
+
+  for (const suffix of publicAuthSuffixes) {
+    if (path === `/api/v1${suffix}` || path === `/api/poc${suffix}`) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
  * Global Session Middleware
- * Extracts the Better Auth session or active database user/tenant context.
+ * Validates the `mkataba_session` HttpOnly cookie against PostgreSQL `sessions`
+ * and populates user, permissions, and Entity Scope on every request.
  */
 export const sessionMiddleware: MiddlewareHandler<AppBindings> = async (c, next) => {
+  c.set('user', null);
+  c.set('session', null);
+  c.set('organizationId', null);
+  c.set('permissions', []);
+  c.set('isAdmin', false);
+  c.set('roleProfileId', null);
+  c.set('roleProfileName', null);
+  c.set('allowedEntityId', null);
+  c.set('allowedEntityName', null);
+
+  const cookies = parseCookies(c.req.header('cookie'));
+  const authHeader = c.req.header('authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const sessionToken = cookies[SESSION_COOKIE_NAME] || bearerToken;
+
+  if (sessionToken && sessionToken.length >= 16) {
+    try {
+      const now = new Date();
+      const rows = await db
+        .select({
+          session: schema.sessions,
+          user: schema.users,
+        })
+        .from(schema.sessions)
+        .innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id))
+        .where(
+          and(
+            eq(schema.sessions.token, sessionToken),
+            gt(schema.sessions.expiresAt, now),
+            isNull(schema.users.deletedAt)
+          )
+        )
+        .limit(1);
+
+      const record = rows[0];
+      if (record) {
+        const { session, user } = record;
+        const isAccountActive =
+          user.status === 'active' && !user.banned && !user.mustResetPassword;
+
+        if (isAccountActive) {
+          let orgId = session.activeOrganizationId || user.organizationId || null;
+          if (!orgId) {
+            const [org] = await db.select({ id: schema.organizations.id }).from(schema.organizations).limit(1);
+            orgId = org?.id || null;
+          }
+
+          c.set('user', {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            emailVerified: user.emailVerified,
+            image: user.image,
+            role: user.role,
+            status: user.status,
+            organizationId: orgId,
+            departmentId: user.departmentId,
+            phoneNumber: user.phoneNumber,
+            jobTitle: user.jobTitle,
+            twoFactorEnabled: user.twoFactorEnabled,
+            mustResetPassword: user.mustResetPassword,
+            banned: user.banned,
+          } as AuthUser);
+
+          c.set('session', {
+            id: session.id,
+            userId: session.userId,
+            token: session.token,
+            expiresAt: session.expiresAt,
+            ipAddress: session.ipAddress,
+            userAgent: session.userAgent,
+            activeOrganizationId: orgId,
+          } as AuthSession);
+
+          c.set('organizationId', orgId);
+
+          if (orgId) {
+            const sec = await resolveUserSecurityContext(user.id, orgId, user.role);
+            c.set('permissions', sec.permissions);
+            c.set('isAdmin', sec.isAdmin);
+            c.set('roleProfileId', sec.roleProfileId);
+            c.set('roleProfileName', sec.roleProfileName);
+            c.set('allowedEntityId', sec.allowedEntityId);
+            c.set('allowedEntityName', sec.allowedEntityName);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[AuthGuard] Session lookup error:', err);
+    }
+  }
+
   const path = c.req.path;
-  if (
-    path === '/api/health' ||
-    path === '/api/docs' ||
-    path === '/api/openapi.json' ||
-    path.startsWith('/api/v1/') ||
-    path.startsWith('/api/poc/')
-  ) {
-    if (cachedFallbackContext) {
-      c.set('user', cachedFallbackContext.user);
-      c.set('session', {
-        id: 'enterprise-db-session',
-        userId: cachedFallbackContext.user.id,
-        expiresAt: new Date(Date.now() + 86400000),
-        activeOrganizationId: cachedFallbackContext.orgId,
-      } as AuthSession);
-      c.set('organizationId', cachedFallbackContext.orgId);
-    } else {
-      c.set('user', null);
-      c.set('session', null);
-      c.set('organizationId', null);
-      // Warm fallback context asynchronously without blocking the request
-      resolveDefaultTenantContext().catch(() => {});
-    }
-    return await next();
-  }
-
-  try {
-    const sessionData = await auth.api.getSession({
-      headers: c.req.raw.headers,
-    });
-
-    if (sessionData && sessionData.user && sessionData.session) {
-      c.set('user', sessionData.user as unknown as AuthUser);
-      c.set('session', sessionData.session as unknown as AuthSession);
-      c.set(
-        'organizationId',
-        (sessionData.session as any).activeOrganizationId ||
-          (sessionData.user as any).organizationId ||
-          null
-      );
-      return await next();
-    }
-  } catch {
-    // Fallback to database tenant resolution below
-  }
-
-  const emailHeader = c.req.header('x-mkataba-user-email');
-  const fallback = await resolveDefaultTenantContext(emailHeader);
-
-  if (fallback) {
-    c.set('user', fallback.user);
-    c.set('session', {
-      id: 'poc-db-session',
-      userId: fallback.user.id,
-      expiresAt: new Date(Date.now() + 86400000),
-      activeOrganizationId: fallback.orgId,
-    } as AuthSession);
-    c.set('organizationId', fallback.orgId);
-  } else {
-    c.set('user', null);
-    c.set('session', null);
-    c.set('organizationId', null);
+  if (!isPublicApiRoute(path) && !c.get('user')) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'UNAUTHORIZED',
+          message: 'Authentication required. Please sign in to access this resource.',
+        },
+      },
+      401
+    );
   }
 
   await next();
 };
+
+/**
+ * Resolves the effective Operating Entity ID for the current request:
+ * - Entity-scoped users are ALWAYS locked to their assigned `allowedEntityId`.
+ * - Overall / Group Holding users (`allowedEntityId === null`) see all entities
+ *   by default, or can narrow their view via `?entityId=` or the active-entity cookie.
+ */
+export function resolveEffectiveEntityId(c: Context<AppBindings>): string | null {
+  const lockedEntityId = c.get('allowedEntityId');
+  if (lockedEntityId) {
+    return lockedEntityId;
+  }
+
+  const queryEntity = c.req.query('entityId');
+  if (queryEntity) {
+    return queryEntity === 'ALL' ? null : queryEntity;
+  }
+
+  const cookies = parseCookies(c.req.header('cookie'));
+  const cookieEntity = cookies[ACTIVE_ENTITY_COOKIE];
+  if (cookieEntity && cookieEntity !== 'ALL') {
+    return cookieEntity;
+  }
+
+  return null;
+}
 
 /**
  * Authentication Guard
@@ -174,13 +377,81 @@ export const requireAuth: MiddlewareHandler<AppBindings> = async (c, next) => {
     );
   }
 
-  if (user.banned || user.status === 'suspended') {
+  if (user.banned || user.status !== 'active') {
     return c.json(
       {
         success: false,
         error: {
           code: 'FORBIDDEN',
-          message: 'Your user account is suspended. Contact your organization administrator.',
+          message: 'Your user account is not active. Contact your organization administrator.',
+        },
+      },
+      403
+    );
+  }
+
+  await next();
+};
+
+/**
+ * Granular Permission Guard backed by DB Role Profiles
+ */
+export function requirePermission(permissionKey: string): MiddlewareHandler<AppBindings> {
+  return async (c, next) => {
+    const user = c.get('user');
+    const perms = c.get('permissions') || [];
+
+    if (!user) {
+      return c.json(
+        {
+          success: false,
+          error: { code: 'UNAUTHORIZED', message: 'Authentication required.' },
+        },
+        401
+      );
+    }
+
+    if (!hasPermission(perms, permissionKey)) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: `Administrative permission '${permissionKey}' is required for this action.`,
+          },
+        },
+        403
+      );
+    }
+
+    await next();
+  };
+}
+
+/**
+ * Administrative Rights Guard
+ */
+export const requireAdmin: MiddlewareHandler<AppBindings> = async (c, next) => {
+  const user = c.get('user');
+  const isAdmin = c.get('isAdmin');
+
+  if (!user) {
+    return c.json(
+      {
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Authentication required.' },
+      },
+      401
+    );
+  }
+
+  if (!isAdmin) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'FORBIDDEN',
+          message: 'This action requires Administrative role rights.',
         },
       },
       403
@@ -198,13 +469,7 @@ export function requireModule(moduleName: EnterpriseModule): MiddlewareHandler<A
     const user = c.get('user');
     const orgId = c.get('organizationId');
 
-    if (
-      user?.role === 'super_admin' ||
-      user?.role === 'admin' ||
-      user?.role === 'group_general_counsel' ||
-      user?.role === 'legal_counsel' ||
-      user?.role === 'executive'
-    ) {
+    if (c.get('isAdmin')) {
       return await next();
     }
 
@@ -237,12 +502,7 @@ export function requireRoles(allowedRoles: string[]): MiddlewareHandler<AppBindi
   return async (c, next) => {
     const user = c.get('user');
 
-    if (
-      !user ||
-      (!allowedRoles.includes(user.role) &&
-        user.role !== 'super_admin' &&
-        user.role !== 'group_general_counsel')
-    ) {
+    if (!user || (!allowedRoles.includes(user.role) && !c.get('isAdmin'))) {
       return c.json(
         {
           success: false,

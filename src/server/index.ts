@@ -46,6 +46,7 @@ import { integrationsRouter } from './routes/integrations';
 import { partiesGeoRouter } from './routes/parties-geo';
 import { saasRouter } from './routes/saas';
 import { pocRouter } from './routes/poc';
+import { authIamRouter } from './routes/auth-iam';
 
 // ----------------------------------------------------------------------------
 // Master Hono Application
@@ -138,7 +139,9 @@ app.route('/communications', communicationsRouter);
 app.route('/integrations', integrationsRouter);
 app.route('/parties-geo', partiesGeoRouter);
 app.route('/saas', saasRouter);
+app.route('/v1', authIamRouter);
 app.route('/v1', pocRouter);
+app.route('/poc', authIamRouter);
 app.route('/poc', pocRouter);
 
 // ----------------------------------------------------------------------------

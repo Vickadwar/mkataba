@@ -42,9 +42,9 @@ import {
   Check,
   Globe,
   FileCheck2,
+  Lock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MOCK_SUBSIDIARIES, Subsidiary } from "@/lib/mock-data";
 import { ModernSelect } from "@/components/ui/modern-select";
 
 /**
@@ -111,14 +111,42 @@ export default function DashboardLayout({
   const [uploadModalOpen, setUploadModalOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [activeUser, setActiveUser] = React.useState<{
+    id: string;
     name: string;
     email: string;
     jobTitle: string;
+    roleProfileName: string;
+    isAdmin: boolean;
+    twoFactorEnabled: boolean;
   }>({
-    name: "Amina Al-Mansoor",
-    email: "amina.legal@mkataba.ai",
-    jobTitle: "Chief Legal Counsel",
+    id: "",
+    name: "Loading...",
+    email: "",
+    jobTitle: "",
+    roleProfileName: "",
+    isAdmin: false,
+    twoFactorEnabled: false,
   });
+  const [holdingOrg, setHoldingOrg] = React.useState<{
+    id: string;
+    name: string;
+    defaultCurrencyCode: string;
+  } | null>(null);
+  const [entityScope, setEntityScope] = React.useState<{
+    type: "overall" | "entity";
+    isLocked: boolean;
+    entityId: string | null;
+    entityName: string;
+  }>({
+    type: "overall",
+    isLocked: false,
+    entityId: null,
+    entityName: "All Entities (Holding)",
+  });
+  const [availableEntities, setAvailableEntities] = React.useState<
+    Array<{ id: string; name: string; currencyCode: string }>
+  >([]);
+  const [activeEntityId, setActiveEntityId] = React.useState<string>("ALL");
 
   // Global Upload Modal State
   const [selectedUploadFile, setSelectedUploadFile] = React.useState<File | null>(null);
@@ -138,22 +166,71 @@ export default function DashboardLayout({
   const globalFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
-    try {
-      const saved = localStorage.getItem("mkataba_active_user");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.name) {
-          setActiveUser({
-            name: parsed.name,
-            email: parsed.email || "amina.legal@mkataba.ai",
-            jobTitle: parsed.jobTitle || "Chief Legal Counsel",
-          });
+    let active = true;
+    fetch("/api/v1/auth/me")
+      .then(async (res) => {
+        if (res.status === 401) {
+          router.replace(`/auth/login?next=${encodeURIComponent(pathname || "/overview")}`);
+          return null;
         }
-      }
+        return res.json();
+      })
+      .then((json) => {
+        if (!active || !json?.success || !json.data) return;
+        const d = json.data;
+        setActiveUser({
+          id: d.user.id,
+          name: d.user.name,
+          email: d.user.email,
+          jobTitle: d.user.jobTitle || d.user.roleProfileName || "Team Member",
+          roleProfileName: d.user.roleProfileName || d.user.role,
+          isAdmin: Boolean(d.user.isAdmin),
+          twoFactorEnabled: Boolean(d.user.twoFactorEnabled),
+        });
+        if (d.holdingOrganization) {
+          setHoldingOrg(d.holdingOrganization);
+        }
+        if (d.entityScope) {
+          setEntityScope(d.entityScope);
+        }
+        if (Array.isArray(d.availableEntities)) {
+          setAvailableEntities(d.availableEntities);
+        }
+        if (d.activeEntityId) {
+          setActiveEntityId(d.activeEntityId);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [router, pathname]);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+    } catch {
+      // Ignore network errors
+    }
+    router.push("/auth/login");
+    router.refresh();
+  };
+
+  const handleSwitchEntity = async (nextEntityId: string) => {
+    if (entityScope.isLocked) return;
+    setActiveEntityId(nextEntityId);
+    setSubsidiaryDropdownOpen(false);
+    try {
+      await fetch("/api/v1/auth/active-entity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entityId: nextEntityId }),
+      });
+      window.location.reload();
     } catch {
       // Ignore
     }
-  }, []);
+  };
 
   const handleGlobalUploadSubmit = async () => {
     if (!selectedUploadFile) {
@@ -199,9 +276,29 @@ export default function DashboardLayout({
     }
   };
 
-  const [selectedSubsidiary, setSelectedSubsidiary] = React.useState<Subsidiary>(MOCK_SUBSIDIARIES[0]);
   const [subsidiaryDropdownOpen, setSubsidiaryDropdownOpen] = React.useState(false);
   const [liveNotifications, setLiveNotifications] = React.useState<any[]>([]);
+
+  const activeEntityDisplay = React.useMemo(() => {
+    if (entityScope.isLocked) {
+      const match = availableEntities.find((e) => e.id === entityScope.entityId);
+      return {
+        label: match?.name || entityScope.entityName,
+        currency: match?.currencyCode || "KES",
+      };
+    }
+    if (activeEntityId === "ALL") {
+      return {
+        label: holdingOrg ? `${holdingOrg.name} (All Entities)` : "All Entities (Holding)",
+        currency: holdingOrg?.defaultCurrencyCode || "USD",
+      };
+    }
+    const match = availableEntities.find((e) => e.id === activeEntityId);
+    return {
+      label: match?.name || "Selected Entity",
+      currency: match?.currencyCode || "KES",
+    };
+  }, [entityScope, activeEntityId, availableEntities, holdingOrg]);
 
   React.useEffect(() => {
     fetch("/api/v1/inbox")
@@ -415,19 +512,25 @@ export default function DashboardLayout({
             {sidebarOpen && (
               <div className="flex items-center gap-1">
                 <Link
-                  href={`/auth/2fa/setup?email=${encodeURIComponent(activeUser.email)}`}
-                  className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-                  title="Configure Optional 2FA"
+                  href="/auth/2fa/setup"
+                  className={cn(
+                    "rounded px-1.5 py-0.5 text-[10px] font-bold transition-colors",
+                    activeUser.twoFactorEnabled
+                      ? "bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25"
+                      : "bg-primary/10 text-primary hover:bg-primary/20"
+                  )}
+                  title={activeUser.twoFactorEnabled ? "2FA Active — Manage" : "Configure 2FA"}
                 >
                   2FA
                 </Link>
-                <Link
-                  href="/auth/login"
+                <button
+                  type="button"
+                  onClick={handleLogout}
                   className="rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-destructive transition-colors"
-                  title="Log out / Switch User"
+                  title="Sign Out"
                 >
                   <LogOut className="size-3.5" />
-                </Link>
+                </button>
               </div>
             )}
           </div>
@@ -450,56 +553,92 @@ export default function DashboardLayout({
               <Menu className="size-4" />
             </button>
 
-            {/* Multi-Company Entity Selector Dropdown */}
+            {/* Multi-Company Entity Selector (Live DB + Scope Lock) */}
             <div className="relative">
-              <button
-                onClick={() => setSubsidiaryDropdownOpen(!subsidiaryDropdownOpen)}
-                className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground hover:bg-muted transition-colors shadow-xs"
-                title="Switch Corporate Operating Subsidiary"
-              >
-                <Building2 className="size-3.5 text-primary shrink-0" />
-                <span className="max-w-[130px] sm:max-w-[210px] truncate">
-                  {selectedSubsidiary.shortCode === "GRP" ? "Pan-African Holdings (HQ)" : selectedSubsidiary.name}
-                </span>
-                <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground">
-                  {selectedSubsidiary.currency}
-                </span>
-                <ChevronDown className="size-3 text-muted-foreground shrink-0" />
-              </button>
-
-              {subsidiaryDropdownOpen && (
-                <div className="absolute left-0 mt-2 w-72 rounded-xl border border-border bg-card p-2 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Select Corporate Operating Entity
-                  </div>
-                  <div className="space-y-0.5 mt-1">
-                    {MOCK_SUBSIDIARIES.map((sub) => (
-                      <button
-                        key={sub.id}
-                        onClick={() => {
-                          setSelectedSubsidiary(sub);
-                          setSubsidiaryDropdownOpen(false);
-                        }}
-                        className={cn(
-                          "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-left transition-colors",
-                          selectedSubsidiary.id === sub.id
-                            ? "bg-primary/10 text-primary font-bold"
-                            : "text-foreground hover:bg-muted font-medium"
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate">{sub.name}</div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {sub.country} • Currency: {sub.currency}
-                          </div>
-                        </div>
-                        {selectedSubsidiary.id === sub.id && (
-                          <Check className="size-3.5 text-primary shrink-0 ml-2" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
+              {entityScope.isLocked ? (
+                <div
+                  className="flex h-8 items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 text-xs font-bold text-foreground shadow-xs"
+                  title="Your account is strictly scoped to this operating entity"
+                >
+                  <Lock className="size-3 text-primary shrink-0" />
+                  <span className="max-w-[140px] sm:max-w-[210px] truncate">
+                    {activeEntityDisplay.label}
+                  </span>
+                  <span className="rounded bg-background border border-border px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground">
+                    {activeEntityDisplay.currency}
+                  </span>
                 </div>
+              ) : (
+                <>
+                  <button
+                    onClick={() => setSubsidiaryDropdownOpen(!subsidiaryDropdownOpen)}
+                    className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground hover:bg-muted transition-colors shadow-xs"
+                    title="Filter Workspace by Operating Entity"
+                  >
+                    <Building2 className="size-3.5 text-primary shrink-0" />
+                    <span className="max-w-[130px] sm:max-w-[210px] truncate">
+                      {activeEntityDisplay.label}
+                    </span>
+                    <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground">
+                      {activeEntityDisplay.currency}
+                    </span>
+                    <ChevronDown className="size-3 text-muted-foreground shrink-0" />
+                  </button>
+
+                  {subsidiaryDropdownOpen && (
+                    <div className="absolute left-0 mt-2 w-72 rounded-xl border border-border bg-card p-2 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-150">
+                      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Organization &amp; Entity View
+                      </div>
+                      <div className="space-y-0.5 mt-1">
+                        <button
+                          onClick={() => handleSwitchEntity("ALL")}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-left transition-colors",
+                            activeEntityId === "ALL"
+                              ? "bg-primary/10 text-primary font-bold"
+                              : "text-foreground hover:bg-muted font-medium"
+                          )}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate">
+                              {holdingOrg ? `${holdingOrg.name} (All Entities)` : "Overall / All Entities"}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">
+                              Consolidated Group View
+                            </div>
+                          </div>
+                          {activeEntityId === "ALL" && (
+                            <Check className="size-3.5 text-primary shrink-0 ml-2" />
+                          )}
+                        </button>
+
+                        {availableEntities.map((sub) => (
+                          <button
+                            key={sub.id}
+                            onClick={() => handleSwitchEntity(sub.id)}
+                            className={cn(
+                              "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-left transition-colors",
+                              activeEntityId === sub.id
+                                ? "bg-primary/10 text-primary font-bold"
+                                : "text-foreground hover:bg-muted font-medium"
+                            )}
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate">{sub.name}</div>
+                              <div className="text-[10px] text-muted-foreground">
+                                Operating Entity • Currency: {sub.currencyCode || "KES"}
+                              </div>
+                            </div>
+                            {activeEntityId === sub.id && (
+                              <Check className="size-3.5 text-primary shrink-0 ml-2" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -952,13 +1091,14 @@ export default function DashboardLayout({
               ))}
             </nav>
             <div className="border-t border-sidebar-border pt-3">
-              <Link
-                href="/auth/login"
+              <button
+                type="button"
+                onClick={handleLogout}
                 className="flex items-center gap-2 text-xs text-muted-foreground hover:text-destructive"
               >
                 <LogOut className="size-3.5" />
                 <span>Sign Out</span>
-              </Link>
+              </button>
             </div>
           </div>
         </div>

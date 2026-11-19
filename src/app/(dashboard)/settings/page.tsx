@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type SettingsTab = "retention" | "serialization" | "clearance" | "intelligence" | "audit";
+type SettingsTab = "security" | "retention" | "serialization" | "clearance" | "intelligence" | "audit";
 
 interface LegalHoldRecord {
   id: string;
@@ -143,8 +143,52 @@ const MOCK_AUDIT_LOGS: AuditEntry[] = [
 ];
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = React.useState<SettingsTab>("retention");
+  const [activeTab, setActiveTab] = React.useState<SettingsTab>("security");
   const [saveSuccess, setSaveSuccess] = React.useState(false);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = React.useState(false);
+
+  // Live DB Authentication, Provisioning & Holding Organization State
+  const [allowEmailInvitations, setAllowEmailInvitations] = React.useState(false);
+  const [twoFactorPolicy, setTwoFactorPolicy] = React.useState<"optional" | "admins" | "all">("optional");
+  const [sessionTimeoutMinutes, setSessionTimeoutMinutes] = React.useState(480);
+  const [minPasswordLength, setMinPasswordLength] = React.useState(10);
+  const [holdingOrg, setHoldingOrg] = React.useState({
+    name: "",
+    legalName: "",
+    registrationNumber: "",
+    taxPin: "",
+    countryCode: "KE",
+    defaultCurrencyCode: "USD",
+    officialEmail: "",
+    industry: "",
+  });
+
+  React.useEffect(() => {
+    fetch("/api/v1/settings/security")
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && json.data) {
+          setAllowEmailInvitations(Boolean(json.data.allowEmailInvitations));
+          setTwoFactorPolicy(json.data.twoFactorPolicy || "optional");
+          setSessionTimeoutMinutes(Number(json.data.sessionTimeoutMinutes) || 480);
+          setMinPasswordLength(Number(json.data.minPasswordLength) || 10);
+          if (json.data.holdingOrganization) {
+            setHoldingOrg({
+              name: json.data.holdingOrganization.name || "",
+              legalName: json.data.holdingOrganization.legalName || "",
+              registrationNumber: json.data.holdingOrganization.registrationNumber || "",
+              taxPin: json.data.holdingOrganization.taxPin || "",
+              countryCode: json.data.holdingOrganization.countryCode || "KE",
+              defaultCurrencyCode: json.data.holdingOrganization.defaultCurrencyCode || "USD",
+              officialEmail: json.data.holdingOrganization.officialEmail || "",
+              industry: json.data.holdingOrganization.industry || "",
+            });
+          }
+        }
+      })
+      .catch(() => { });
+  }, []);
 
   // Statutory Retention Config State
   const [retentionYears, setRetentionYears] = React.useState(7);
@@ -170,9 +214,34 @@ export default function SettingsPage() {
   const sampleSequence = "0482".padStart(seqPadding, "0");
   const sampleSerializedId = `${serialPrefix}${includeYear ? `-${currentYear}` : ""}${includeDept ? "-LGL" : ""}-${sampleSequence}`;
 
-  const handleSave = () => {
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
+  const handleSave = async () => {
+    setSaveError(null);
+    setSavingSettings(true);
+    try {
+      const res = await fetch("/api/v1/settings/security", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowEmailInvitations,
+          twoFactorPolicy,
+          sessionTimeoutMinutes,
+          minPasswordLength,
+          holdingOrganization: holdingOrg,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setSaveError(json?.error?.message || "Admin permission required to update company settings.");
+        setSavingSettings(false);
+        return;
+      }
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch {
+      setSaveError("Failed to save settings to PostgreSQL.");
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
   return (
@@ -207,18 +276,39 @@ export default function SettingsPage() {
           )}
           <button
             onClick={handleSave}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
+            disabled={savingSettings}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs disabled:opacity-50"
           >
             <Check className="w-3.5 h-3.5" />
-            Save Changes
+            {savingSettings ? "Saving..." : "Save Changes"}
           </button>
         </div>
       </div>
+
+      {saveError && (
+        <div className="flex items-center gap-2 p-3 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-xs font-bold">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
 
       {/* =========================================================================
           HORIZONTAL TAB NAVIGATION (Compact ClickUp Density)
           ========================================================================= */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-border text-xs scrollbar-none">
+        <button
+          onClick={() => setActiveTab("security")}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors",
+            activeTab === "security"
+              ? "bg-primary text-primary-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+          )}
+        >
+          <KeyRound className="w-3.5 h-3.5" />
+          Authentication, Provisioning &amp; Holding Org
+        </button>
+
         <button
           onClick={() => setActiveTab("retention")}
           className={cn(
@@ -287,6 +377,243 @@ export default function SettingsPage() {
           Cryptographic Audit Trail
         </button>
       </div>
+
+      {/* =========================================================================
+          TAB 0: AUTHENTICATION, USER PROVISIONING & HOLDING ORGANIZATION (LIVE DB)
+          ========================================================================= */}
+      {activeTab === "security" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 space-y-4">
+            {/* User Provisioning & Auth Policy */}
+            <div className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+              <div>
+                <h2 className="text-sm font-black text-foreground flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-primary" />
+                  <span>Authentication &amp; Provisioning Policy</span>
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Control how new accounts are provisioned, Two-Factor Authentication enforcement, and session lifetimes.
+                </p>
+              </div>
+
+              {/* Email Invitations Toggle */}
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-4">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold text-foreground">
+                    Enable Email Invitations on User Creation
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {allowEmailInvitations
+                      ? "ON: Admins can choose between Direct Provisioning and Email Invitation Links."
+                      : "OFF (Recommended): Only Direct Account Provisioning with copyable temporary passwords is active."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowEmailInvitations}
+                  onClick={() => setAllowEmailInvitations((v) => !v)}
+                  className={cn(
+                    "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
+                    allowEmailInvitations ? "bg-primary" : "bg-muted-foreground/30"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "inline-block size-4 transform rounded-full bg-white shadow transition-transform",
+                      allowEmailInvitations ? "translate-x-6" : "translate-x-1"
+                    )}
+                  />
+                </button>
+              </div>
+
+              {/* 2FA Enforcement Policy */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-foreground block">
+                  Two-Factor Authentication (TOTP 2FA) Policy
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "optional", label: "Optional", desc: "Users opt in via 2FA Setup" },
+                      { id: "admins", label: "Admins Only", desc: "Mandatory for Admin roles" },
+                      { id: "all", label: "Mandatory All", desc: "Required for every user" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTwoFactorPolicy(opt.id)}
+                      className={cn(
+                        "rounded-xl border p-3 text-left transition-all",
+                        twoFactorPolicy === opt.id
+                          ? "border-primary bg-primary/10 ring-1 ring-primary"
+                          : "border-border bg-background hover:bg-muted/40"
+                      )}
+                    >
+                      <div className="text-xs font-bold text-foreground">{opt.label}</div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5">{opt.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">
+                    Session Expiry Timeout (Minutes)
+                  </label>
+                  <input
+                    type="number"
+                    min={30}
+                    max={43200}
+                    value={sessionTimeoutMinutes}
+                    onChange={(e) => setSessionTimeoutMinutes(Number(e.target.value) || 480)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  />
+                  <p className="text-[10px] text-muted-foreground">Default: 480 mins (8 hours)</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-foreground block">
+                    Minimum Password Length
+                  </label>
+                  <input
+                    type="number"
+                    min={8}
+                    max={32}
+                    value={minPasswordLength}
+                    onChange={(e) => setMinPasswordLength(Number(e.target.value) || 10)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  />
+                  <p className="text-[10px] text-muted-foreground">Enforced on password changes &amp; resets</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Holding Organization Legal Profile */}
+            <div className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+              <div>
+                <h2 className="text-sm font-black text-foreground flex items-center gap-2">
+                  <Building className="size-4 text-primary" />
+                  <span>Overall Holding Organization Profile</span>
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Root parent group entity governing all subsidiary operating entities in PostgreSQL.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground block">Group Display Name</label>
+                  <input
+                    type="text"
+                    value={holdingOrg.name}
+                    onChange={(e) => setHoldingOrg((p) => ({ ...p, name: e.target.value }))}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground block">Registered Legal Name</label>
+                  <input
+                    type="text"
+                    value={holdingOrg.legalName}
+                    onChange={(e) => setHoldingOrg((p) => ({ ...p, legalName: e.target.value }))}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground block">Registration Number</label>
+                  <input
+                    type="text"
+                    value={holdingOrg.registrationNumber}
+                    onChange={(e) => setHoldingOrg((p) => ({ ...p, registrationNumber: e.target.value }))}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground block">Group Tax PIN / VAT ID</label>
+                  <input
+                    type="text"
+                    value={holdingOrg.taxPin}
+                    onChange={(e) => setHoldingOrg((p) => ({ ...p, taxPin: e.target.value }))}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground block">Reporting Currency</label>
+                  <input
+                    type="text"
+                    value={holdingOrg.defaultCurrencyCode}
+                    onChange={(e) => setHoldingOrg((p) => ({ ...p, defaultCurrencyCode: e.target.value }))}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs uppercase"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-bold text-foreground block">Official Group Email</label>
+                  <input
+                    type="email"
+                    value={holdingOrg.officialEmail}
+                    onChange={(e) => setHoldingOrg((p) => ({ ...p, officialEmail: e.target.value }))}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Entity Onboarding & IAM Quick Guide */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="rounded-xl border border-border bg-card p-5 space-y-3 shadow-2xs">
+              <h3 className="text-sm font-black text-foreground flex items-center gap-2">
+                <Layers className="size-4 text-primary" />
+                <span>Multi-Entity Onboarding Checklist</span>
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Follow these 4 steps whenever you onboard a new country subsidiary or operating entity:
+              </p>
+              <ol className="space-y-2.5 text-xs">
+                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                  <div className="font-bold text-foreground">1. Register Operating Entity</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Add the subsidiary&apos;s legal name, base currency, and Tax PIN.
+                  </p>
+                  <Link href="/departments/subsidiaries/new" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
+                    Onboard New Subsidiary Entity →
+                  </Link>
+                </li>
+                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                  <div className="font-bold text-foreground">2. Configure Entity Departments &amp; Naming Series</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Create departments and contract numbering prefixes linked to the entity.
+                  </p>
+                  <Link href="/departments/new" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
+                    Create Department &amp; Prefix →
+                  </Link>
+                </li>
+                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                  <div className="font-bold text-foreground">3. Define System Role Profiles (RBAC)</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Create custom non-admin or administrative Role Profiles in PostgreSQL.
+                  </p>
+                  <Link href="/users/roles" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
+                    Manage Role Profiles →
+                  </Link>
+                </li>
+                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
+                  <div className="font-bold text-foreground">4. Provision Scoped Users</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Assign users to the new entity for strict row-level isolation (or Overall Holding for group oversight).
+                  </p>
+                  <Link href="/users/new" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
+                    Provision New Member →
+                  </Link>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           TAB 1: 7-YEAR STATUTORY DOCUMENT RETENTION POLICY & LEGAL HOLDS

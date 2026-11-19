@@ -48,6 +48,7 @@
 import { db } from './index';
 import * as schema from './schema';
 import { eq, and } from 'drizzle-orm';
+import { hashPassword } from '../lib/auth-crypto';
 
 export const SEED_DEFAULT_PASSWORD = 'Mkataba@2026!';
 
@@ -419,7 +420,7 @@ async function seed() {
           userId: uid,
           accountId: emailAddr,
           providerId: 'credential',
-          password: SEED_DEFAULT_PASSWORD,
+          password: hashPassword(SEED_DEFAULT_PASSWORD),
         });
       }
     }
