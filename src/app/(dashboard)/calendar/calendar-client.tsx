@@ -24,6 +24,7 @@ import {
   type StatusTone,
 } from "@/components/ui/compact-primitives";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { ModernDatePicker } from "@/components/ui/modern-date-picker";
 import { useAppFeedback } from "@/components/ui/app-feedback";
 import { cn } from "@/lib/utils";
 
@@ -575,12 +576,12 @@ export function CalendarClient({
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <label className="text-[11px] font-medium text-muted-foreground block">Date *</label>
-                  <input
-                    type="date"
-                    required
+                  <ModernDatePicker
                     value={newDate}
-                    onChange={(e) => setNewDate(e.target.value)}
-                    className="w-full h-8 rounded-lg border border-border bg-background px-2.5 text-[12px]"
+                    onChange={setNewDate}
+                    required
+                    size="sm"
+                    placeholder="Select milestone date"
                   />
                 </div>
                 <div className="space-y-1">

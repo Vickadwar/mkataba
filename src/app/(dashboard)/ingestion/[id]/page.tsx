@@ -63,6 +63,7 @@ import {
 } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { ModernDatePicker } from "@/components/ui/modern-date-picker";
 import { useInAppToast, InAppToastContainer } from "@/components/ui/in-app-toast";
 
 // Modern Select Options Definitions
@@ -734,21 +735,21 @@ ${record.keyClausesDetected.map(c => `• [${c.clauseName}]: "${c.snippet}" (OCR
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-muted-foreground">Effective Date</label>
-                    <input
-                      type="date"
+                    <ModernDatePicker
                       value={editForm.effectiveDate}
-                      onChange={(e) => setEditForm({ ...editForm, effectiveDate: e.target.value })}
-                      className="w-full rounded-lg border border-input bg-background p-2 text-xs text-foreground h-9"
+                      onChange={(val) => setEditForm({ ...editForm, effectiveDate: val })}
+                      size="compact"
                     />
                   </div>
 
                   <div className="space-y-1">
                     <label className="text-[11px] font-bold text-muted-foreground">Expiration Date</label>
-                    <input
-                      type="date"
+                    <ModernDatePicker
                       value={editForm.expirationDate}
-                      onChange={(e) => setEditForm({ ...editForm, expirationDate: e.target.value })}
-                      className="w-full rounded-lg border border-input bg-background p-2 text-xs text-foreground h-9"
+                      onChange={(val) => setEditForm({ ...editForm, expirationDate: val })}
+                      min={editForm.effectiveDate || undefined}
+                      showTermPresets
+                      size="compact"
                     />
                   </div>
                 </div>

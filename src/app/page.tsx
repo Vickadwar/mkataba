@@ -2,45 +2,36 @@
 
 import * as React from "react";
 import Link from "next/link";
-import Image from "next/image";
 import {
   Sparkles,
   ArrowRight,
   ShieldCheck,
   FileText,
   Calendar,
-  Layers,
-  Search,
   Scale,
   Users2,
   Clock,
-  TrendingUp,
-  AlertTriangle,
-  ChevronRight,
   Check,
-  Split,
   RefreshCw,
   Building2,
   Lock,
   PenTool,
-  BadgeCheck,
-  FolderSync,
-  Laptop,
-  CheckCircle2,
-  FileCheck2,
-  Shield,
   FileSignature,
-  FileSpreadsheet,
   Globe,
+  GitBranch,
+  CheckCircle2,
+  ChevronRight,
+  KeyRound,
+  LayoutDashboard,
+  Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// Stakeholder perspectives for interactive studio
 type StakeholderView = "legal" | "procurement" | "finance" | "hr";
+type PreviewTab = "contracts" | "signatures" | "calendar";
 
 interface PerspectiveDetail {
   title: string;
-  subtitle: string;
   contractName: string;
   counterparty: string;
   clauseTitle: string;
@@ -57,8 +48,7 @@ interface PerspectiveDetail {
 
 const PERSPECTIVES: Record<StakeholderView, PerspectiveDetail> = {
   legal: {
-    title: "Legal & General Counsel",
-    subtitle: "Eliminate uncapped liability and jurisdiction ambiguities before signature.",
+    title: "Legal & Counsel",
     contractName: "Master Cloud Infrastructure Services Agreement",
     counterparty: "Apex Data Networks B.V.",
     clauseTitle: "Limitation of Consequential Damages & Liability Cap",
@@ -68,17 +58,16 @@ const PERSPECTIVES: Record<StakeholderView, PerspectiveDetail> = {
     redlineText:
       "Each party's total aggregate liability arising out of this Agreement shall be strictly capped at 100% of the total fees paid in the twelve (12) months preceding the incident. Neither party shall be liable for indirect or consequential damages.",
     playbookNote:
-      "Original clause leaves liability uncapped. Standard corporate policy mandates an annual fee cap.",
+      "Uncapped liability violates standard group risk policy. Replaced with a 12-month trailing fee cap.",
     initialScore: 42,
     correctedScore: 96,
-    keyMetric: "100% Covered",
-    metricLabel: "Standard liability cap adherence",
-    badgeText: "High Liability Risk",
+    keyMetric: "12-Mo Fee Cap",
+    metricLabel: "Standard liability guardrail restored",
+    badgeText: "Uncapped Liability",
   },
   procurement: {
-    title: "Procurement & Sourcing",
-    subtitle: "Stop unwanted auto-renewals with enforceable notice periods and clear cutoffs.",
-    contractName: "Enterprise Global Bandwidth Lease",
+    title: "Procurement",
+    contractName: "East Africa Dark Fiber Lease Agreement",
     counterparty: "Nordic Fiber Systems AS",
     clauseTitle: "Term, Auto-Renewal, and Notice of Termination",
     clauseId: "Section 8.3",
@@ -87,376 +76,580 @@ const PERSPECTIVES: Record<StakeholderView, PerspectiveDetail> = {
     redlineText:
       "Upon completion of the Initial Term, this Agreement shall renew on a rolling monthly basis. Either party may terminate with thirty (30) days prior written email notice.",
     playbookNote:
-      "120-day courier requirement risks automatic lock-in. Replaced with standard 30-day digital notice.",
+      "120-day courier notice creates evergreen lock-in risk. Replaced with 30-day digital notice.",
     initialScore: 58,
     correctedScore: 94,
     keyMetric: "30-Day Notice",
-    metricLabel: "Flexibility window achieved",
-    badgeText: "Renewal Lock-in Risk",
+    metricLabel: "Evergreen lock-in eliminated",
+    badgeText: "Renewal Lock-In",
   },
   finance: {
-    title: "Finance & Operations",
-    subtitle: "Protect margins with predictable rate indexation and clear payment terms.",
+    title: "Finance & Ops",
     contractName: "Clean Energy Power Purchase Agreement",
     counterparty: "Iberian Renewable Power Ltd",
-    clauseTitle: "Tariff Adjustment & Unilateral Price Escalation",
+    clauseTitle: "Tariff Adjustment & Price Escalation",
     clauseId: "Section 5.1",
     originalText:
       "Supplier reserves unilateral discretion to increase unit kilowatt rates each quarter based on internal energy distribution and grid balancing surcharges.",
     redlineText:
       "Rate escalations may only occur annually and shall be strictly capped at the official Consumer Price Index (CPI), never to exceed 2.5% in any calendar year.",
     playbookNote:
-      "Unilateral quarterly increases create budget unpredictability. Replaced with an annual 2.5% ceiling.",
+      "Unilateral quarterly increases create budget volatility. Replaced with a hard 2.5% annual ceiling.",
     initialScore: 35,
     correctedScore: 98,
     keyMetric: "2.5% Max Cap",
-    metricLabel: "Predictable annual ceiling",
-    badgeText: "Uncontrolled Cost Risk",
+    metricLabel: "Predictable multi-year margin",
+    badgeText: "Uncontrolled Escalation",
   },
   hr: {
-    title: "People & Human Resources",
-    subtitle: "Safeguard proprietary IP, ensure statutory labor compliance, and prevent wrongful termination exposure.",
-    contractName: "Senior Executive Employment & Restrictive Covenants Agreement",
+    title: "People & HR",
+    contractName: "Executive Employment & Restrictive Covenants",
     counterparty: "Dr. Kiptoo Sang (Executive Appointee)",
     clauseTitle: "Post-Employment Non-Compete & IP Assignment",
     clauseId: "Section 9.4",
     originalText:
-      "Employee agrees not to engage in any competing technology business worldwide for a period of five (5) years post-separation, forfeiting all accrued bonuses and deferred compensation upon departure.",
+      "Employee agrees not to engage in any competing technology business worldwide for five (5) years post-separation, forfeiting all accrued bonuses upon departure.",
     redlineText:
-      "Employee agrees not to engage in directly competing software operations within Kenya/East Africa for twelve (12) months post-separation. Inventions created using company resources belong to Employer. Statutory severance and accrued compensation remain guaranteed under the Employment Act 2007.",
+      "Employee agrees not to engage in directly competing software operations within East Africa for twelve (12) months post-separation. Work-product IP assigns to Employer while statutory severance remains guaranteed.",
     playbookNote:
-      "Worldwide 5-year non-competes are legally unenforceable under Kenya Employment Act and risk invalidation. Standardized to an enforceable 12-month regional covenant with clear IP assignment.",
+      "Worldwide 5-year non-competes risk unenforceability. Standardized to a 12-month regional covenant.",
     initialScore: 38,
     correctedScore: 97,
-    keyMetric: "12-Mo Enforceable",
-    metricLabel: "Statutory labor compliance & IP protected",
-    badgeText: "Unenforceable Covenants Risk",
+    keyMetric: "12-Mo Compliant",
+    metricLabel: "Statutory labor & IP protection",
+    badgeText: "Unenforceable Covenant",
   },
 };
 
-const HOW_IT_WORKS = [
+const LIFECYCLE_STEPS = [
   {
     step: "01",
-    title: "Self-Service Intake",
-    description: "Department heads fill standardized requisition forms with dynamic fields and sign on canvas.",
+    title: "Structured Initiation",
+    description:
+      "Draft from approved templates, import vendor paper, or archive signed contracts with automatic department numbering.",
     icon: PenTool,
   },
   {
     step: "02",
-    title: "Automated Policy Audit",
-    description: "Incoming drafts are verified against your approved corporate playbook to flag non-standard terms.",
-    icon: Scale,
+    title: "Playbook & Workflow Review",
+    description:
+      "Route through configurable HOD, Legal, and Finance approval gates with inline redlines and amendment loops.",
+    icon: GitBranch,
   },
   {
     step: "03",
-    title: "One-Click Redlining",
-    description: "Instant counter-proposals are generated with approved fallback clauses ready for negotiation.",
-    icon: Sparkles,
+    title: "Cryptographic Execution",
+    description:
+      "Dispatch sequential or parallel e-signature envelopes sealed with tamper-evident SHA-256 audit certificates.",
+    icon: FileSignature,
   },
   {
     step: "04",
-    title: "Proactive Deadlines",
-    description: "Never miss a renewal with automated 30, 60, and 90-day alerts on critical notice cutoffs.",
-    icon: Clock,
+    title: "Obligations & Renewals",
+    description:
+      "Track 30, 60, and 90-day renewal cutoffs across entities on an interactive calendar with calendar-feed sync.",
+    icon: Calendar,
   },
 ];
 
 export default function LandingPage() {
   const [activeTab, setActiveTab] = React.useState<StakeholderView>("legal");
   const [isRedlineApplied, setIsRedlineApplied] = React.useState<boolean>(false);
+  const [previewTab, setPreviewTab] = React.useState<PreviewTab>("contracts");
 
   const activeData = PERSPECTIVES[activeTab];
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans selection:bg-primary/20 selection:text-primary">
-      {/* =========================================================================
-          PUBLIC NAVIGATION BAR
-         ========================================================================= */}
-      <nav className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-          {/* Logo */}
+    <div className="min-h-screen bg-[#FFFFFF] text-slate-900 flex flex-col font-sans antialiased selection:bg-[#4F63F5]/15 selection:text-[#4F63F5]">
+      {/* =====================================================================
+          MINIMALIST STICKY HEADER
+         ===================================================================== */}
+      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto flex h-14 items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black text-sm shadow-sm transition-transform group-hover:scale-105">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-[#4F63F5] text-white font-bold text-[12px] tracking-tight shadow-xs">
               MK
             </div>
-            <span className="text-xl font-bold tracking-tight text-foreground">
-              Mkataba<span className="text-primary font-black">.</span>
+            <span className="text-[16px] font-semibold tracking-tight text-slate-900">
+              Mkataba<span className="text-[#4F63F5]">.</span>
             </span>
           </Link>
 
-          {/* Marketing Navigation Links */}
-          <div className="hidden md:flex items-center gap-7 text-xs font-bold text-muted-foreground">
-            <Link
-              href="/solutions"
-              className="text-foreground hover:text-primary transition-colors flex items-center gap-1.5 font-extrabold"
-            >
-              <span>Solutions</span>
-              <span className="flex size-1.5 rounded-full bg-primary animate-pulse" />
+          <nav className="hidden md:flex items-center gap-6 text-[12.5px] font-medium text-slate-600">
+            <a href="#platform" className="hover:text-slate-900 transition-colors">
+              Platform
+            </a>
+            <a href="#lifecycle" className="hover:text-slate-900 transition-colors">
+              Lifecycle
+            </a>
+            <a href="#studio" className="hover:text-slate-900 transition-colors">
+              Playbook Audit
+            </a>
+            <a href="#security" className="hover:text-slate-900 transition-colors">
+              Security
+            </a>
+            <Link href="/solutions" className="hover:text-[#4F63F5] transition-colors">
+              Solutions
             </Link>
-            <a href="#features" className="hover:text-foreground transition-colors">
-              Platform Features
-            </a>
-            <a href="#how-it-works" className="hover:text-foreground transition-colors">
-              How It Works
-            </a>
-            <a href="#collaboration" className="hover:text-foreground transition-colors">
-              Intake & Signing
-            </a>
-            <a href="#studio" className="hover:text-foreground transition-colors">
-              Interactive Audit
-            </a>
-            <a href="#security" className="hover:text-foreground transition-colors">
-              Enterprise Trust
-            </a>
-          </div>
+          </nav>
 
-          {/* Action CTAs */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Link
               href="/auth/login"
-              className="text-xs font-bold text-foreground hover:text-primary px-3 py-2 transition-colors"
+              className="h-8 inline-flex items-center px-3 text-[12.5px] font-medium text-slate-600 hover:text-slate-900 transition-colors"
             >
               Sign In
             </Link>
             <Link
               href="/auth/login"
-              className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 transition-all active:scale-[0.98]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#4F63F5] px-3.5 text-[12.5px] font-medium text-white shadow-xs hover:bg-[#4355E0] transition-colors"
             >
-              <span>Explore Live Demo</span>
+              <span>Open Workspace</span>
               <ArrowRight className="size-3.5" />
             </Link>
           </div>
         </div>
-      </nav>
+      </header>
 
-      {/* =========================================================================
-          HERO SECTION: WITH INNOVATIVE ATMOSPHERIC VECTOR ART BACKDROP
-         ========================================================================= */}
-      <section className="relative pt-16 pb-20 md:pt-24 md:pb-28 border-b border-border overflow-hidden">
-        {/* Innovative Atmospheric Background Vector Artwork */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
-          <Image
-            src="/images/document_management_hero.jpg"
-            alt="Intelligent Contract Operations Background"
-            fill
-            className="object-cover object-center opacity-10 dark:opacity-15 mix-blend-luminosity scale-105"
-            priority
-          />
-          {/* Layered Gradient Masks ensuring 100% text legibility */}
-          <div className="absolute inset-0 bg-gradient-to-b from-background via-background/85 to-background" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary/10 via-background/60 to-background" />
-        </div>
+      {/* =====================================================================
+          HERO SECTION + LIVE WORKSPACE PREVIEW FRAME
+         ===================================================================== */}
+      <section className="relative pt-14 pb-16 sm:pt-20 sm:pb-24 bg-gradient-to-b from-[#F6F7FB] via-white to-white border-b border-slate-200/80 overflow-hidden">
+        {/* Subtle atmospheric grid glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_65%_50%_at_50%_-10%,rgba(79,99,245,0.12),transparent)]"
+        />
 
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7 relative z-10">
-          {/* Pill Badge */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-xs font-bold text-primary shadow-xs">
-            <span className="flex size-2 rounded-full bg-primary animate-pulse" />
-            <Sparkles className="size-3.5" />
-            <span>Modern Contract Lifecycle Management & Intake System</span>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+          {/* Headline Block */}
+          <div className="max-w-3xl mx-auto text-center space-y-5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#4F63F5]/20 bg-[#4F63F5]/[0.06] px-3 py-1 text-[11.5px] font-medium text-[#4F63F5]">
+              <span className="size-1.5 rounded-full bg-[#4F63F5]" />
+              <span>Enterprise Contract Lifecycle Management</span>
+            </div>
+
+            <h1 className="text-[34px] sm:text-[46px] md:text-[52px] font-semibold tracking-[-0.03em] text-slate-900 leading-[1.1]">
+              Contract operations, governed from{" "}
+              <span className="text-[#4F63F5]">intake to renewal.</span>
+            </h1>
+
+            <p className="max-w-2xl mx-auto text-[14.5px] sm:text-[16px] text-slate-600 leading-relaxed">
+              Unify multi-entity contract repositories, automated DoA approval workflows, cryptographic e-signatures, and renewal obligations in one minimalist workspace built for Legal, Procurement, and Finance teams.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+              <Link
+                href="/auth/login"
+                className="inline-flex h-10 w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#4F63F5] px-5 text-[13px] font-medium text-white shadow-sm hover:bg-[#4355E0] transition-colors"
+              >
+                <span>Sign In to Workspace</span>
+                <ArrowRight className="size-4" />
+              </Link>
+              <a
+                href="#studio"
+                className="inline-flex h-10 w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+              >
+                <span>Try Interactive Playbook Audit</span>
+              </a>
+            </div>
           </div>
 
-          {/* Main Headline */}
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight text-foreground leading-[1.14]">
-            Enterprise contract operations,{" "}
-            <span className="bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700 bg-clip-text text-transparent underline decoration-primary/40 underline-offset-8">
-              automated from intake to renewal.
-            </span>
-          </h1>
-
-          {/* Understandable, Actionable Value Proposition */}
-          <p className="max-w-2xl mx-auto text-base sm:text-lg text-muted-foreground leading-relaxed font-medium">
-            Mkataba eliminates contract bottlenecks. Enable department heads to submit requisitions with electronic signatures, audit third-party paper against your approved legal playbook, and protect margins against unwanted auto-renewals.
-          </p>
-
-          {/* Action CTAs */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
-            <Link
-              href="/auth/login"
-              className="flex h-12 w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl bg-primary px-8 text-xs sm:text-sm font-bold text-primary-foreground shadow-md hover:bg-primary/90 transition-all active:scale-[0.98]"
-            >
-              <span>Explore Live Workspace</span>
-              <ArrowRight className="size-4" />
-            </Link>
-            <a
-              href="#how-it-works"
-              className="flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 text-xs sm:text-sm font-bold text-foreground hover:bg-muted/50 transition-colors shadow-xs"
-            >
-              <span>See How It Works</span>
-            </a>
-          </div>
-
-          {/* Strategic Value Metric Strip */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 pt-8 text-left">
-            <div className="rounded-xl border border-border bg-card/80 backdrop-blur-md p-4 shadow-xs">
-              <div className="text-xs font-bold text-muted-foreground">Turnaround Velocity</div>
-              <div className="text-2xl font-black text-foreground mt-1">3.5 Days</div>
-              <div className="text-[11px] text-primary font-bold mt-0.5">Down from 14-day manual cycles</div>
+          {/* Interactive Live Product Preview Frame */}
+          <div className="mt-12 sm:mt-14 rounded-2xl border border-slate-200/90 bg-white shadow-[0_20px_50px_-20px_rgba(15,23,42,0.14)] overflow-hidden">
+            {/* Browser Top Chrome */}
+            <div className="h-10 border-b border-slate-200/80 bg-[#F9FAFC] px-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full bg-slate-300" />
+                <span className="size-2.5 rounded-full bg-slate-300" />
+                <span className="size-2.5 rounded-full bg-slate-300" />
+              </div>
+              <div className="hidden sm:flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-0.5 text-[11px] font-mono text-slate-500">
+                <Lock className="size-3 text-emerald-600" />
+                <span>app.mkataba.enterprise/{previewTab}</span>
+              </div>
+              <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+                {(
+                  [
+                    { id: "contracts", label: "Contracts" },
+                    { id: "signatures", label: "Signatures" },
+                    { id: "calendar", label: "Calendar" },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setPreviewTab(t.id)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md transition-all",
+                      previewTab === t.id
+                        ? "bg-white text-[#4F63F5] shadow-2xs font-semibold"
+                        : "text-slate-500 hover:text-slate-800"
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="rounded-xl border border-border bg-card/80 backdrop-blur-md p-4 shadow-xs">
-              <div className="text-xs font-bold text-muted-foreground">Renewal Protection</div>
-              <div className="text-2xl font-black text-primary mt-1">Zero Missed</div>
-              <div className="text-[11px] text-muted-foreground font-medium mt-0.5">Automated 30/60/90-day cutoffs</div>
-            </div>
+            {/* Simulated App Interior */}
+            <div className="grid grid-cols-1 md:grid-cols-12 min-h-[340px] bg-[#F6F7FB]">
+              {/* Mini Sidebar */}
+              <div className="hidden md:flex md:col-span-3 lg:col-span-2 flex-col border-r border-slate-200/80 bg-white p-3 space-y-1">
+                <div className="flex items-center gap-2 px-2 py-1.5 mb-2">
+                  <div className="size-6 rounded-md bg-[#4F63F5] text-white text-[10px] font-bold flex items-center justify-center">
+                    MK
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-semibold text-slate-900 leading-tight truncate">
+                      Mkataba Group
+                    </div>
+                    <div className="text-[9.5px] text-slate-500 truncate">All Entities (KE · UG · TZ)</div>
+                  </div>
+                </div>
+                {[
+                  { id: "overview", label: "Overview", icon: LayoutDashboard, active: false },
+                  { id: "inbox", label: "Action Inbox", icon: Inbox, active: false, badge: "4" },
+                  { id: "contracts", label: "Contracts", icon: FileText, active: previewTab === "contracts" },
+                  { id: "signatures", label: "Signatures", icon: FileSignature, active: previewTab === "signatures" },
+                  { id: "calendar", label: "Obligations", icon: Calendar, active: previewTab === "calendar" },
+                ].map((nav) => {
+                  const Icon = nav.icon;
+                  return (
+                    <button
+                      key={nav.id}
+                      type="button"
+                      onClick={() => {
+                        if (nav.id === "contracts" || nav.id === "signatures" || nav.id === "calendar") {
+                          setPreviewTab(nav.id);
+                        }
+                      }}
+                      className={cn(
+                        "flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium transition-colors text-left",
+                        nav.active
+                          ? "bg-[#4F63F5]/10 text-[#4F63F5] font-semibold"
+                          : "text-slate-600 hover:bg-slate-50"
+                      )}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Icon className="size-3.5 shrink-0" />
+                        <span className="truncate">{nav.label}</span>
+                      </span>
+                      {nav.badge && (
+                        <span className="text-[9.5px] font-semibold bg-[#4F63F5] text-white rounded-full px-1.5">
+                          {nav.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="rounded-xl border border-border bg-card/80 backdrop-blur-md p-4 shadow-xs">
-              <div className="text-xs font-bold text-muted-foreground">Playbook Match</div>
-              <div className="text-2xl font-black text-foreground mt-1">99.4%</div>
-              <div className="text-[11px] text-muted-foreground font-medium mt-0.5">Standardized corporate terms</div>
-            </div>
+              {/* Dynamic Workspace Main Area */}
+              <div className="md:col-span-9 lg:col-span-10 p-4 sm:p-5 space-y-4">
+                {/* Compact Metric Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 rounded-xl border border-slate-200/80 bg-white">
+                  {[
+                    { label: "Active Portfolio", value: "KES 482.4M", sub: "Across 3 entities" },
+                    { label: "Avg. Cycle Time", value: "3.2 Days", sub: "Down from 14 days", accent: true },
+                    { label: "Playbook Match", value: "99.4%", sub: "Zero uncapped risk" },
+                    { label: "Missed Renewals", value: "0", sub: "30/60/90d cutoffs active" },
+                  ].map((m) => (
+                    <div key={m.label} className="px-3.5 py-2.5">
+                      <div className="text-[10.5px] text-slate-500 font-medium">{m.label}</div>
+                      <div
+                        className={cn(
+                          "text-[15px] font-semibold tabular-nums mt-0.5",
+                          m.accent ? "text-[#4F63F5]" : "text-slate-900"
+                        )}
+                      >
+                        {m.value}
+                      </div>
+                      <div className="text-[10px] text-slate-400">{m.sub}</div>
+                    </div>
+                  ))}
+                </div>
 
-            <div className="rounded-xl border border-border bg-card/80 backdrop-blur-md p-4 shadow-xs">
-              <div className="text-xs font-bold text-muted-foreground">Audit Compliance</div>
-              <div className="text-2xl font-black text-foreground mt-1">100% Verifiable</div>
-              <div className="text-[11px] text-muted-foreground font-medium mt-0.5">Tamper-evident SHA-256 seals</div>
+                {/* Tab-Specific Elevated Table Preview */}
+                {previewTab === "contracts" && (
+                  <div className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+                      <span className="text-[12px] font-semibold text-slate-900">
+                        Active Agreements Repository
+                      </span>
+                      <span className="text-[10.5px] font-medium text-[#4F63F5] bg-[#4F63F5]/10 px-2 py-0.5 rounded-md">
+                        Row-Level Entity Isolation
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100 text-[11.5px]">
+                      {[
+                        {
+                          ref: "MKT-KE-2026-014",
+                          title: "Enterprise Cloud Infrastructure MSA",
+                          party: "Apex Data Networks",
+                          entity: "Kenya Ltd",
+                          val: "KES 64.5M",
+                          status: "Active",
+                          tone: "bg-emerald-50 text-emerald-700",
+                        },
+                        {
+                          ref: "MKT-UG-2026-009",
+                          title: "Metropolitan Dark Fiber Connectivity",
+                          party: "Kampala Fiber Corp",
+                          entity: "Uganda Ltd",
+                          val: "UGX 142.0M",
+                          status: "In Review",
+                          tone: "bg-amber-50 text-amber-700",
+                        },
+                        {
+                          ref: "MKT-TZ-2026-021",
+                          title: "Regional Logistics & Fleet Lease",
+                          party: "East Coast Hauliers",
+                          entity: "Tanzania Ltd",
+                          val: "USD 185,000",
+                          status: "Signature",
+                          tone: "bg-indigo-50 text-[#4F63F5]",
+                        },
+                      ].map((row) => (
+                        <div
+                          key={row.ref}
+                          className="px-4 py-2.5 grid grid-cols-12 items-center gap-2 hover:bg-slate-50/70"
+                        >
+                          <div className="col-span-5 min-w-0">
+                            <div className="font-mono text-[10px] text-slate-400">{row.ref}</div>
+                            <div className="font-medium text-slate-900 truncate">{row.title}</div>
+                          </div>
+                          <div className="col-span-3 text-slate-600 truncate hidden sm:block">
+                            {row.party}
+                          </div>
+                          <div className="col-span-2 font-mono text-[11px] font-medium text-slate-800 text-right">
+                            {row.val}
+                          </div>
+                          <div className="col-span-4 sm:col-span-2 flex justify-end">
+                            <span
+                              className={cn(
+                                "inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-medium",
+                                row.tone
+                              )}
+                            >
+                              {row.status}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {previewTab === "signatures" && (
+                  <div className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+                      <span className="text-[12px] font-semibold text-slate-900">
+                        E-Signature Envelopes
+                      </span>
+                      <span className="text-[10.5px] font-mono text-slate-500">
+                        SHA-256 Tamper-Evident Seals
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100 text-[11.5px]">
+                      {[
+                        {
+                          env: "ENV-2026-084",
+                          title: "Master Cloud Infrastructure MSA",
+                          signers: "2 / 3 Signed",
+                          progress: 67,
+                          mode: "Sequential",
+                        },
+                        {
+                          env: "ENV-2026-081",
+                          title: "Executive Employment & IP Covenant",
+                          signers: "2 / 2 Signed",
+                          progress: 100,
+                          mode: "Completed",
+                        },
+                        {
+                          env: "ENV-2026-079",
+                          title: "Regional Distribution Agency Addendum",
+                          signers: "1 / 3 Signed",
+                          progress: 33,
+                          mode: "Parallel",
+                        },
+                      ].map((e) => (
+                        <div key={e.env} className="px-4 py-2.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="font-mono text-[10px] text-slate-400">{e.env}</div>
+                            <div className="font-medium text-slate-900 truncate">{e.title}</div>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <div className="w-24 hidden sm:block">
+                              <div className="flex justify-between text-[10px] text-slate-500 mb-1">
+                                <span>{e.signers}</span>
+                                <span>{e.progress}%</span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#4F63F5]"
+                                  style={{ width: `${e.progress}%` }}
+                                />
+                              </div>
+                            </div>
+                            <span
+                              className={cn(
+                                "rounded-md px-2 py-0.5 text-[10px] font-medium",
+                                e.progress === 100
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-indigo-50 text-[#4F63F5]"
+                              )}
+                            >
+                              {e.mode}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {previewTab === "calendar" && (
+                  <div className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+                      <span className="text-[12px] font-semibold text-slate-900">
+                        Upcoming Renewal Cutoffs &amp; Obligations
+                      </span>
+                      <span className="text-[10.5px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                        ICS Calendar Sync Active
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100 text-[11.5px]">
+                      {[
+                        {
+                          date: "15 Jan 2027",
+                          title: "60-Day Renewal Notice Cutoff — Dark Fiber Lease",
+                          entity: "Uganda Ltd",
+                          tag: "Renewal Cutoff",
+                          tone: "bg-amber-50 text-amber-700",
+                        },
+                        {
+                          date: "01 Feb 2027",
+                          title: "Annual CPI Tariff Review — Clean Energy PPA",
+                          entity: "Kenya Ltd",
+                          tag: "Price Cap",
+                          tone: "bg-indigo-50 text-[#4F63F5]",
+                        },
+                        {
+                          date: "28 Feb 2027",
+                          title: "Quarterly SLA Uptime Audit — Apex Data Networks",
+                          entity: "Group Holding",
+                          tag: "Compliance",
+                          tone: "bg-emerald-50 text-emerald-700",
+                        },
+                      ].map((ev) => (
+                        <div key={ev.title} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="font-mono text-[11px] font-semibold text-[#4F63F5] bg-[#4F63F5]/[0.07] px-2 py-1 rounded-md shrink-0">
+                              {ev.date}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-medium text-slate-900 truncate">{ev.title}</div>
+                              <div className="text-[10px] text-slate-400">{ev.entity}</div>
+                            </div>
+                          </div>
+                          <span className={cn("rounded-md px-2 py-0.5 text-[10px] font-medium shrink-0", ev.tone)}>
+                            {ev.tag}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* =========================================================================
-          SECTION 1: CORE VALUE PILLARS (Easy to understand and adopt)
-         ========================================================================= */}
-      <section id="features" className="py-20 bg-muted/20 border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-primary">
-              Three Common Problems Solved
+      {/* =====================================================================
+          SECTION 1: CORE CAPABILITIES BENTO GRID
+         ===================================================================== */}
+      <section id="platform" className="py-16 sm:py-20 bg-white border-b border-slate-200/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
+          <div className="max-w-2xl space-y-2">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-[#4F63F5]">
+              Core Architecture
             </span>
-            <h2 className="text-3xl sm:text-4xl font-black text-foreground">
-              Built for How Modern Organizations Actually Work
+            <h2 className="text-[26px] sm:text-[32px] font-semibold tracking-tight text-slate-900 leading-tight">
+              Built for multi-entity enterprises with strict governance.
             </h2>
-            <p className="text-sm sm:text-base text-muted-foreground font-medium">
-              Contracts slow companies down when intake is scattered, redlines take days, and renewals get forgotten. Mkataba fixes all three.
+            <p className="text-[14px] text-slate-600 leading-relaxed">
+              Every module works together out of the box — from entity-scoped directories and automated contract numbering to cryptographic signing and renewal protection.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Pillar 1 */}
-            <div className="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-xs hover:border-primary/40 transition-colors">
-              <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <FileSignature className="size-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
-                  Self-Service Departmental Intake
-                </h3>
-                <p className="text-xs text-muted-foreground font-medium leading-relaxed">
-                  Stop chasing scattered emails. Department heads fill standardized intake forms (NDAs, Vendor Onboarding, Capex, Software) and sign directly in their browser.
-                </p>
-              </div>
-              <ul className="space-y-1.5 text-xs text-muted-foreground font-medium pt-2 border-t border-border/80">
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-primary shrink-0" />
-                  <span>HTML5 interactive touch/mouse signature pad</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-primary shrink-0" />
-                  <span>Dynamic fields tailored to any industry</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-primary shrink-0" />
-                  <span>1-click conversion into governed contracts</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Pillar 2 */}
-            <div className="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-xs hover:border-primary/40 transition-colors">
-              <div className="flex size-11 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600">
-                <Scale className="size-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
-                  Instant Playbook Verification
-                </h3>
-                <p className="text-xs text-muted-foreground font-medium leading-relaxed">
-                  Counterparty paper is automatically parsed and cross-referenced with your approved legal standards, highlighting risky deviations instantly.
-                </p>
-              </div>
-              <ul className="space-y-1.5 text-xs text-muted-foreground font-medium pt-2 border-t border-border/80">
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-sky-600 shrink-0" />
-                  <span>Flags uncapped liability and unilateral terms</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-sky-600 shrink-0" />
-                  <span>Generates approved fallback counter-language</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-sky-600 shrink-0" />
-                  <span>Calculates numerical playbook risk score</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Pillar 3 */}
-            <div className="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-xs hover:border-primary/40 transition-colors">
-              <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
-                <Clock className="size-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
-                  Zero Missed Renewal Cutoffs
-                </h3>
-                <p className="text-xs text-muted-foreground font-medium leading-relaxed">
-                  Protect budgets from surprise auto-renewals. Mkataba monitors notice periods and deliverables, alerting stakeholders well in advance.
-                </p>
-              </div>
-              <ul className="space-y-1.5 text-xs text-muted-foreground font-medium pt-2 border-t border-border/80">
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-emerald-600 shrink-0" />
-                  <span>Proactive alerts at 90, 60, and 30-day thresholds</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-emerald-600 shrink-0" />
-                  <span>Indexation and price escalation caps</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="size-3.5 text-emerald-600 shrink-0" />
-                  <span>Comprehensive milestone obligations tracking</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =========================================================================
-          SECTION 2: HOW IT WORKS (Clear step-by-step adoption)
-         ========================================================================= */}
-      <section id="how-it-works" className="py-20 bg-background border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="text-center max-w-xl mx-auto space-y-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-primary">
-              Simple 4-Step Process
-            </span>
-            <h2 className="text-3xl font-black text-foreground">
-              How Agreements Flow Through Mkataba
-            </h2>
-            <p className="text-xs sm:text-sm text-muted-foreground font-medium">
-              From department submission to post-signature compliance, every contract follows a clean, auditable path.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {HOW_IT_WORKS.map((item) => {
-              const Icon = item.icon;
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              {
+                icon: Building2,
+                title: "Multi-Entity Isolation & Holding Oversight",
+                desc: "Operate subsidiary entities (Kenya, Uganda, Tanzania, and beyond) in one instance. Country teams only see their entity's contracts, while Group Holding retains consolidated visibility.",
+                points: [
+                  "Per-department automated contract naming series",
+                  "Custom RBAC Role Profiles with granular permissions",
+                  "Direct user provisioning with enforced first-login password reset",
+                ],
+              },
+              {
+                icon: GitBranch,
+                title: "Configurable 5-Stage Approval Pipelines",
+                desc: "Design reusable Delegation of Authority (DoA) workflows routing agreements from Initiating Officer to HOD, Legal Counsel, E-Signatures, and Active Adoption.",
+                points: [
+                  "Return-for-amendment loops with full version snapshots",
+                  "Departmental financial approval ceilings",
+                  "Real-time Action Inbox for pending executive sign-offs",
+                ],
+              },
+              {
+                icon: FileSignature,
+                title: "Executive E-Signatures & Vault Locks",
+                desc: "Send sequential or parallel signing envelopes to internal officers, Board Directors, and external counterparties with verifiable SHA-256 integrity seals.",
+                points: [
+                  "Configurable 7-to-15 year statutory retention enforcement",
+                  "Tamper-proof WORM archive & Legal Hold freeze registry",
+                  "Level 4 restricted vaults for HR & executive agreements",
+                ],
+              },
+              {
+                icon: Clock,
+                title: "Proactive Obligations & Renewal Calendar",
+                desc: "Eliminate costly evergreen auto-renewals. Every executed contract schedules its expiration, notice cutoffs, and milestone obligations automatically.",
+                points: [
+                  "30, 60, and 90-day pre-expiration advisory alerts",
+                  "Month grid + paginated executive Agenda table",
+                  "One-click ICS calendar feed subscription",
+                ],
+              },
+            ].map((card) => {
+              const Icon = card.icon;
               return (
                 <div
-                  key={item.step}
-                  className="rounded-2xl border border-border bg-card p-5 space-y-3 relative overflow-hidden"
+                  key={card.title}
+                  className="rounded-xl border border-slate-200/90 bg-white p-6 space-y-4 hover:border-[#4F63F5]/40 transition-colors shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono font-black text-primary bg-primary/10 px-2.5 py-1 rounded-md">
-                      STEP {item.step}
-                    </span>
-                    <Icon className="size-4 text-muted-foreground" />
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-9 items-center justify-center rounded-lg bg-[#4F63F5]/10 text-[#4F63F5] shrink-0">
+                      <Icon className="size-4.5" />
+                    </div>
+                    <h3 className="text-[15px] font-semibold text-slate-900">{card.title}</h3>
                   </div>
-                  <h3 className="text-sm font-bold text-foreground">{item.title}</h3>
-                  <p className="text-xs text-muted-foreground font-medium leading-relaxed">
-                    {item.description}
-                  </p>
+                  <p className="text-[13px] text-slate-600 leading-relaxed">{card.desc}</p>
+                  <ul className="space-y-1.5 pt-2 border-t border-slate-100 text-[12px] text-slate-600">
+                    {card.points.map((pt) => (
+                      <li key={pt} className="flex items-center gap-2">
+                        <Check className="size-3.5 text-[#4F63F5] shrink-0" />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               );
             })}
@@ -464,237 +657,142 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* =========================================================================
-          SECTION 3: INNOVATIVE DISPLAY OF VECTOR IMAGE 2 (Collaboration & E-Signatures)
-         ========================================================================= */}
-      <section id="collaboration" className="py-20 bg-muted/20 border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* High-Impact Feature Card with Innovative Vector Artwork as Ambient Underlay */}
-          <div className="relative rounded-3xl border border-primary/30 bg-slate-950 text-white overflow-hidden shadow-2xl p-6 sm:p-10 lg:p-12">
-            {/* The second vector image now clearly visible and vibrant */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden">
-              <Image
-                src="/images/document_sharing_portal.jpg"
-                alt="Multi-Party Contract Collaboration and Secure Sharing Portal"
-                fill
-                className="object-cover object-center scale-105 opacity-80"
-                priority
-              />
-              {/* Soft atmospheric gradient vignette letting the artwork shine while guaranteeing readability */}
-              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-slate-950/30" />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/40" />
-            </div>
+      {/* =====================================================================
+          SECTION 2: 4-STEP LIFECYCLE FLOW
+         ===================================================================== */}
+      <section id="lifecycle" className="py-16 sm:py-20 bg-[#F6F7FB] border-b border-slate-200/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
+          <div className="max-w-xl space-y-2">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-[#4F63F5]">
+              End-to-End Flow
+            </span>
+            <h2 className="text-[26px] sm:text-[32px] font-semibold tracking-tight text-slate-900 leading-tight">
+              Four clean stages from draft to active archive.
+            </h2>
+          </div>
 
-            {/* Content Layer: Wrapped in frosted glass cards */}
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-7 space-y-5 rounded-2xl bg-slate-950/75 backdrop-blur-md p-6 sm:p-8 border border-white/10 shadow-xl">
-                <div className="inline-flex items-center gap-2 bg-blue-950/80 border border-blue-500/40 px-3.5 py-1 rounded-full">
-                  <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-xs font-bold text-blue-200 uppercase tracking-wider">
-                    Collaborative Intake & Cryptographic Signing
-                  </span>
-                </div>
-
-                <h2 className="text-3xl sm:text-4xl font-black text-white leading-tight">
-                  Connect Legal, Procurement, and Vendors in One Secure Room
-                </h2>
-
-                <p className="text-sm sm:text-base text-slate-300 font-medium leading-relaxed">
-                  Eliminate fragmented signature links. Department heads, legal counsel, and counterparties review and sign documents with legally binding e-signatures backed by tamper-evident SHA-256 certificates.
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 space-y-1">
-                    <div className="flex items-center gap-2 text-xs font-bold text-sky-400">
-                      <ShieldCheck className="size-4" />
-                      <span>ESIGN & UETA Compliant</span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 font-medium">
-                      Legally enforceable electronic signatures across all jurisdictions.
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 space-y-1">
-                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
-                      <Lock className="size-4" />
-                      <span>SHA-256 Audit Seal</span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 font-medium">
-                      Cryptographic timestamp and IP logging guarantee tamper prevention.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex flex-wrap items-center gap-3">
-                  <Link
-                    href="/auth/login"
-                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-xs sm:text-sm font-bold text-white shadow-md hover:bg-primary/90 transition-all"
-                  >
-                    <span>Test Intake & Signing in Demo</span>
-                    <ArrowRight className="size-4" />
-                  </Link>
-                  <Link
-                    href="/solutions"
-                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 px-5 py-3 text-xs sm:text-sm font-bold text-slate-200 transition-colors"
-                  >
-                    <span>Explore Department Solutions</span>
-                  </Link>
-                </div>
-              </div>
-
-              {/* Right Column: Live Telemetry Preview Card in Glass Panel */}
-              <div className="lg:col-span-5 space-y-3">
-                <div className="rounded-2xl border border-white/10 bg-slate-900/85 backdrop-blur-xl p-5 space-y-4 shadow-xl">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="size-2 rounded-full bg-emerald-400" />
-                      <span className="text-xs font-bold text-slate-200">
-                        Active Signing Requisition
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-800">
-                      REQ-2026-084
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {LIFECYCLE_STEPS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.step}
+                  className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] font-semibold text-[#4F63F5] bg-[#4F63F5]/[0.08] px-2 py-0.5 rounded-md">
+                      STEP {item.step}
                     </span>
+                    <Icon className="size-4 text-slate-400" />
                   </div>
-
-                  <div className="space-y-2 text-xs">
-                    <div className="flex justify-between text-slate-400">
-                      <span>Department:</span>
-                      <span className="font-bold text-slate-200">Global Infrastructure & IT</span>
-                    </div>
-                    <div className="flex justify-between text-slate-400">
-                      <span>Estimated Value:</span>
-                      <span className="font-bold text-emerald-400">KES 62,500,000 / year</span>
-                    </div>
-                    <div className="flex justify-between text-slate-400">
-                      <span>Sign-off Status:</span>
-                      <span className="font-bold text-emerald-400">Department Head Signed ✓</span>
-                    </div>
-                    <div className="flex justify-between text-slate-400">
-                      <span>Next Action:</span>
-                      <span className="font-bold text-sky-400">Procurement CFO Approval</span>
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5">
-                    <div className="text-[10px] uppercase font-bold text-slate-500">
-                      Audit Fingerprint (SHA-256)
-                    </div>
-                    <div className="text-[11px] font-mono text-slate-300 truncate">
-                      e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-                    </div>
-                  </div>
+                  <h3 className="text-[14px] font-semibold text-slate-900">{item.title}</h3>
+                  <p className="text-[12.5px] text-slate-600 leading-relaxed">{item.description}</p>
                 </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* =========================================================================
-          SECTION 4: INTERACTIVE PLAYBOOK REDLINE STUDIO
-         ========================================================================= */}
-      <section id="studio" className="py-20 bg-background border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          {/* Section Header */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                Interactive Playbook Studio
+      {/* =====================================================================
+          SECTION 3: INTERACTIVE PLAYBOOK REDLINE STUDIO
+         ===================================================================== */}
+      <section id="studio" className="py-16 sm:py-20 bg-white border-b border-slate-200/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1.5 max-w-xl">
+              <span className="text-[11.5px] font-semibold uppercase tracking-wider text-[#4F63F5]">
+                Interactive Playbook Audit
               </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-foreground mt-1">
-                See How Mkataba Catches Risky Contract Language
+              <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight text-slate-900 leading-tight">
+                See how Mkataba flags and redlines risky clauses.
               </h2>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-xl font-medium">
-                Select a business stakeholder to test how counterparty draft terms are audited against your approved corporate playbook.
+              <p className="text-[13.5px] text-slate-600">
+                Switch stakeholder teams below and apply the approved corporate fallback clause in one click.
               </p>
             </div>
 
-            {/* Stakeholder Perspective Toggles */}
-            <div className="flex flex-wrap bg-card p-1 rounded-xl border border-border shadow-xs text-xs">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-[#F6F7FB] p-1 text-[12px]">
               {(["legal", "procurement", "finance", "hr"] as StakeholderView[]).map((tab) => (
                 <button
                   key={tab}
+                  type="button"
                   onClick={() => {
                     setActiveTab(tab);
                     setIsRedlineApplied(false);
                   }}
                   className={cn(
-                    "px-3.5 py-1.5 rounded-lg font-bold transition-all capitalize",
+                    "px-3 py-1.5 rounded-lg font-medium transition-all",
                     activeTab === tab
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-[#4F63F5] text-white shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
                   )}
                 >
-                  {tab === "hr" ? "People & HR" : tab}
+                  {PERSPECTIVES[tab].title}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Studio Container */}
-          <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-            {/* Top Bar */}
-            <div className="flex flex-wrap items-center justify-between border-b border-border bg-muted/40 px-5 py-3 gap-2">
-              <div className="flex items-center gap-3">
-                <FileText className="size-4 text-primary" />
-                <span className="text-xs font-bold text-foreground">
-                  {activeData.contractName}
-                </span>
-                <span className="text-xs text-muted-foreground font-medium hidden sm:inline">
-                  • {activeData.counterparty}
-                </span>
+          <div className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_8px_30px_-12px_rgba(15,23,42,0.08)] overflow-hidden">
+            {/* Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-[#F9FAFC] px-5 py-3">
+              <div className="flex items-center gap-2.5 text-[12.5px]">
+                <FileText className="size-4 text-[#4F63F5]" />
+                <span className="font-semibold text-slate-900">{activeData.contractName}</span>
+                <span className="text-slate-400 hidden sm:inline">· {activeData.counterparty}</span>
               </div>
-              <span className="rounded-full bg-destructive/10 text-destructive border border-destructive/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
-                {activeData.badgeText}
+              <span
+                className={cn(
+                  "rounded-md px-2.5 py-0.5 text-[11px] font-medium",
+                  isRedlineApplied
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-rose-50 text-rose-700"
+                )}
+              >
+                {isRedlineApplied ? "Playbook Compliant" : activeData.badgeText}
               </span>
             </div>
 
-            {/* Main Interactive Body */}
-            <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left Column: Draft & Redline */}
+            <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left 8 cols */}
               <div className="lg:col-span-8 space-y-4">
                 <div>
-                  <div className="text-xs font-bold text-foreground">
-                    {activeData.clauseId} &mdash; {activeData.clauseTitle}
+                  <div className="text-[13px] font-semibold text-slate-900">
+                    {activeData.clauseId} — {activeData.clauseTitle}
                   </div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5 font-medium">
-                    {activeData.playbookNote}
-                  </div>
+                  <p className="text-[12px] text-slate-500 mt-0.5">{activeData.playbookNote}</p>
                 </div>
 
-                {/* Diff Viewer Card */}
-                <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3 font-mono text-xs">
-                  {/* Original Text */}
+                <div className="grid grid-cols-1 gap-3 font-mono text-[12px]">
                   <div className="space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-muted-foreground flex items-center justify-between">
-                      <span>Counterparty Draft</span>
-                      <span className="text-destructive font-sans font-bold">Non-Standard</span>
+                    <div className="flex items-center justify-between text-[10.5px] font-sans font-medium">
+                      <span className="text-slate-500 uppercase tracking-wider">Counterparty Draft</span>
+                      <span className="text-rose-600">Non-Standard</span>
                     </div>
                     <p
                       className={cn(
-                        "p-3 rounded-lg border text-xs leading-relaxed transition-all",
+                        "p-3.5 rounded-xl border leading-relaxed transition-all",
                         isRedlineApplied
-                          ? "bg-card text-muted-foreground/60 border-border line-through"
-                          : "bg-destructive/10 text-foreground border-destructive/20"
+                          ? "bg-slate-50 text-slate-400 border-slate-200 line-through"
+                          : "bg-rose-50/50 text-slate-800 border-rose-200/80"
                       )}
                     >
                       &ldquo;{activeData.originalText}&rdquo;
                     </p>
                   </div>
 
-                  {/* Playbook Standard Insertion */}
                   <div className="space-y-1">
-                    <div className="text-[10px] uppercase font-bold text-primary flex items-center justify-between">
-                      <span>Mkataba Approved Redline</span>
-                      <span className="text-primary font-sans font-bold">Standard Clause</span>
+                    <div className="flex items-center justify-between text-[10.5px] font-sans font-medium">
+                      <span className="text-[#4F63F5] uppercase tracking-wider">Approved Fallback Clause</span>
+                      <span className="text-[#4F63F5]">Corporate Standard</span>
                     </div>
                     <p
                       className={cn(
-                        "p-3 rounded-lg border text-xs leading-relaxed transition-all",
+                        "p-3.5 rounded-xl border leading-relaxed transition-all",
                         isRedlineApplied
-                          ? "bg-primary/10 text-foreground border-primary/30 font-semibold"
-                          : "bg-card text-muted-foreground border-border"
+                          ? "bg-[#4F63F5]/[0.05] text-slate-900 border-[#4F63F5]/30"
+                          : "bg-white text-slate-500 border-slate-200"
                       )}
                     >
                       &ldquo;{activeData.redlineText}&rdquo;
@@ -702,22 +800,21 @@ export default function LandingPage() {
                   </div>
                 </div>
 
-                {/* Controls */}
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-muted-foreground font-medium">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <span className="text-[12px] text-slate-500">
                     {isRedlineApplied
-                      ? "Approved standard applied to draft agreement."
-                      : "Click to apply your pre-approved corporate standard."}
+                      ? "Fallback language applied to the draft agreement."
+                      : "Apply your approved corporate standard in one click."}
                   </span>
-
                   <button
-                    onClick={() => setIsRedlineApplied(!isRedlineApplied)}
-                    className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 transition-all active:scale-[0.98]"
+                    type="button"
+                    onClick={() => setIsRedlineApplied((v) => !v)}
+                    className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-[#4F63F5] px-3.5 text-[12px] font-medium text-white hover:bg-[#4355E0] transition-colors shadow-2xs"
                   >
                     {isRedlineApplied ? (
                       <>
                         <RefreshCw className="size-3.5" />
-                        <span>Revert to Counterparty Draft</span>
+                        <span>Revert to Draft</span>
                       </>
                     ) : (
                       <>
@@ -729,21 +826,21 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Right Column: Scorecard */}
-              <div className="lg:col-span-4 rounded-xl border border-border bg-muted/10 p-5 space-y-4">
+              {/* Right 4 cols */}
+              <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-[#F9FAFC] p-5 space-y-4">
                 <div>
-                  <div className="text-xs font-bold text-foreground">Playbook Conformance</div>
-                  <div className="text-2xl font-black text-foreground mt-1 tabular-nums">
-                    {isRedlineApplied ? `${activeData.correctedScore}/100` : `${activeData.initialScore}/100`}
+                  <div className="text-[11.5px] font-medium text-slate-500">Playbook Conformance</div>
+                  <div className="text-[28px] font-semibold tracking-tight text-slate-900 tabular-nums mt-0.5">
+                    {isRedlineApplied ? activeData.correctedScore : activeData.initialScore}
+                    <span className="text-[14px] text-slate-400 font-normal">/100</span>
                   </div>
                 </div>
 
-                {/* Progress bar */}
-                <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
+                <div className="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden">
                   <div
                     className={cn(
                       "h-full rounded-full transition-all duration-500",
-                      isRedlineApplied ? "bg-primary" : "bg-destructive"
+                      isRedlineApplied ? "bg-[#4F63F5]" : "bg-rose-500"
                     )}
                     style={{
                       width: `${isRedlineApplied ? activeData.correctedScore : activeData.initialScore}%`,
@@ -751,20 +848,23 @@ export default function LandingPage() {
                   />
                 </div>
 
-                <div className="rounded-lg border border-border bg-card p-3 space-y-1">
-                  <div className="text-[11px] font-bold text-foreground">Operational Outcome</div>
-                  <div className="text-base font-black text-primary">
-                    {isRedlineApplied ? activeData.keyMetric : "Action Required"}
+                <div className="rounded-lg border border-slate-200/80 bg-white p-3 space-y-0.5">
+                  <div className="text-[10.5px] font-medium text-slate-500">Operational Outcome</div>
+                  <div
+                    className={cn(
+                      "text-[15px] font-semibold",
+                      isRedlineApplied ? "text-[#4F63F5]" : "text-rose-600"
+                    )}
+                  >
+                    {isRedlineApplied ? activeData.keyMetric : "Review Required"}
                   </div>
-                  <div className="text-[11px] text-muted-foreground font-medium">
-                    {activeData.metricLabel}
-                  </div>
+                  <div className="text-[11px] text-slate-500">{activeData.metricLabel}</div>
                 </div>
 
-                <p className="text-xs text-muted-foreground leading-relaxed font-medium">
+                <p className="text-[12px] text-slate-600 leading-relaxed">
                   {isRedlineApplied
-                    ? "Agreement now complies with standard operating policy. Ready for internal circulation and stakeholder signing."
-                    : "Significant risk deviation flagged. Counterparty language exceeds approved organizational risk thresholds."}
+                    ? "Agreement conforms to corporate thresholds and is ready for executive approval and signing."
+                    : "Clause deviates from group legal policy and triggers mandatory Legal Counsel escalation."}
                 </p>
               </div>
             </div>
@@ -772,231 +872,157 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* =========================================================================
-          SECTION 5: ENTERPRISE SECURITY & COMPLIANCE
-         ========================================================================= */}
-      <section id="security" className="py-20 bg-muted/20 border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center max-w-xl mx-auto space-y-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-primary">
-              Enterprise Governance
+      {/* =====================================================================
+          SECTION 4: ENTERPRISE SECURITY & TRUST
+         ===================================================================== */}
+      <section id="security" className="py-16 sm:py-20 bg-[#F6F7FB] border-b border-slate-200/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+          <div className="max-w-xl space-y-1.5">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-[#4F63F5]">
+              Enterprise Trust
             </span>
-            <h2 className="text-3xl font-black text-foreground">
-              Security & Compliance Built In
+            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight text-slate-900">
+              Security &amp; compliance engineered into every layer.
             </h2>
-            <p className="text-xs sm:text-sm text-muted-foreground font-medium">
-              Architected to protect sensitive commercial terms, IP, and personal data across global enterprise standards.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-5 rounded-2xl border border-border bg-card space-y-2 shadow-xs">
-              <ShieldCheck className="size-5 text-emerald-600" />
-              <h3 className="text-xs font-bold text-foreground">SOC-2 Type II Certified</h3>
-              <p className="text-[11px] text-muted-foreground font-medium leading-relaxed">
-                Independent yearly auditing guarantees stringent controls over data security, availability, and confidentiality.
-              </p>
-            </div>
+            {[
+              {
+                icon: ShieldCheck,
+                title: "SOC-2 & ISO 27001 Ready",
+                desc: "Strict access governance, immutable audit logging, and 7-to-15 year statutory retention enforcement.",
+              },
+              {
+                icon: KeyRound,
+                title: "TOTP 2FA & Session Control",
+                desc: "Enforce two-factor authentication by policy with instant per-device session revocation.",
+              },
+              {
+                icon: Lock,
+                title: "AES-256 & SHA-256 Seals",
+                desc: "Every executed agreement and attachment is encrypted and fingerprinted for tamper evidence.",
+              },
+              {
+                icon: Globe,
+                title: "Entity-Level Data Isolation",
+                desc: "Strict subsidiary boundaries ensure country teams access only their authorized agreements.",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                >
+                  <div className="size-8 rounded-lg bg-[#4F63F5]/10 text-[#4F63F5] flex items-center justify-center">
+                    <Icon className="size-4" />
+                  </div>
+                  <h3 className="text-[13.5px] font-semibold text-slate-900">{item.title}</h3>
+                  <p className="text-[12px] text-slate-600 leading-relaxed">{item.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
-            <div className="p-5 rounded-2xl border border-border bg-card space-y-2 shadow-xs">
-              <Lock className="size-5 text-primary" />
-              <h3 className="text-xs font-bold text-foreground">AES-256 & TLS 1.3</h3>
-              <p className="text-[11px] text-muted-foreground font-medium leading-relaxed">
-                All contract drafts, attachments, and biometric signatures are encrypted at rest and in transit.
-              </p>
+      {/* =====================================================================
+          FINAL CTA SECTION
+         ===================================================================== */}
+      <section className="py-16 sm:py-20 bg-white">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <div className="rounded-2xl border border-[#4F63F5]/20 bg-gradient-to-br from-[#F6F7FB] via-white to-[#4F63F5]/[0.06] p-8 sm:p-12 text-center space-y-5 shadow-xs">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#4F63F5]/10 px-3 py-1 text-[11.5px] font-medium text-[#4F63F5]">
+              <Sparkles className="size-3.5" />
+              <span>Production-Ready Contract Operations</span>
             </div>
-
-            <div className="p-5 rounded-2xl border border-border bg-card space-y-2 shadow-xs">
-              <BadgeCheck className="size-5 text-sky-600" />
-              <h3 className="text-xs font-bold text-foreground">Multi-Industry Adaptable</h3>
-              <p className="text-[11px] text-muted-foreground font-medium leading-relaxed">
-                Pre-configured governance templates for Healthcare (HIPAA), FinTech (PCI-DSS), and Construction (FIDIC).
-              </p>
-            </div>
-
-            <div className="p-5 rounded-2xl border border-border bg-card space-y-2 shadow-xs">
-              <Users2 className="size-5 text-indigo-600" />
-              <h3 className="text-xs font-bold text-foreground">Delegation of Authority</h3>
-              <p className="text-[11px] text-muted-foreground font-medium leading-relaxed">
-                Tiered financial approval matrix enforces dual-control authorization before any contract is executed.
-              </p>
+            <h2 className="text-[26px] sm:text-[34px] font-semibold tracking-tight text-slate-900 max-w-2xl mx-auto leading-tight">
+              Bring clarity and speed to every agreement across your organization.
+            </h2>
+            <p className="text-[14px] text-slate-600 max-w-xl mx-auto">
+              Sign in with your corporate credentials to access entity-scoped contracts, approval pipelines, e-signatures, and renewal tracking.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+              <Link
+                href="/auth/login"
+                className="inline-flex h-10 w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#4F63F5] px-6 text-[13px] font-medium text-white shadow-sm hover:bg-[#4355E0] transition-colors"
+              >
+                <span>Sign In to Mkataba</span>
+                <ArrowRight className="size-4" />
+              </Link>
+              <Link
+                href="/solutions"
+                className="inline-flex h-10 w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <span>Explore Solutions</span>
+                <ChevronRight className="size-3.5" />
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* =========================================================================
-          FINAL LAUNCH CTA
-         ========================================================================= */}
-      <section className="py-20 bg-background border-b border-border">
-        <div className="max-w-4xl mx-auto px-4 text-center space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1 text-xs font-bold text-primary">
-            <Sparkles className="size-3.5" />
-            <span>Ready for Production Deployment</span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground">
-            Bring total clarity to your contract operations today.
-          </h2>
-          <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto font-medium">
-            Step directly into the live workspace to test contract intake, departmental forms, and automated playbook redlining.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
-            <Link
-              href="/auth/login"
-              className="flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-primary px-8 text-xs sm:text-sm font-bold text-primary-foreground shadow-md hover:bg-primary/90 transition-all active:scale-[0.98]"
-            >
-              <span>Explore Live Workspace</span>
-              <ArrowRight className="size-4" />
-            </Link>
-            <Link
-              href="/auth/login"
-              className="flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 text-xs sm:text-sm font-bold text-foreground hover:bg-muted/50 transition-colors shadow-xs"
-            >
-              <span>Instant Guest Login</span>
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* =========================================================================
-          CLEAN ENTERPRISE PUBLIC FOOTER (No Internal Dashboard Links)
-         ========================================================================= */}
-      <footer className="border-t border-border bg-card py-14 text-xs text-muted-foreground mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      {/* =====================================================================
+          CLEAN ENTERPRISE FOOTER
+         ===================================================================== */}
+      <footer className="border-t border-slate-200/80 bg-[#F9FAFC] py-12 text-[12px] text-slate-500 mt-auto">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-8">
-            {/* Brand Column */}
             <div className="col-span-2 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black text-xs shadow-xs">
+              <div className="flex items-center gap-2">
+                <div className="flex size-7 items-center justify-center rounded-lg bg-[#4F63F5] text-white font-bold text-[11px]">
                   MK
                 </div>
-                <span className="font-bold text-foreground text-base">
-                  Mkataba<span className="text-primary font-black">.</span>
+                <span className="font-semibold text-slate-900 text-[15px]">
+                  Mkataba<span className="text-[#4F63F5]">.</span>
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground font-medium max-w-sm leading-relaxed">
-                The modern contract lifecycle operations platform. Streamline intake, enforce playbook compliance, redline third-party paper, and protect margins against auto-renewals.
+              <p className="text-[12px] text-slate-500 max-w-xs leading-relaxed">
+                Enterprise Contract Lifecycle Management for multi-entity organizations. Govern intake, workflows, signatures, and renewals in one place.
               </p>
-              <div className="text-[11px] text-muted-foreground font-medium">
-                SOC-2 Type II Certified • ISO 27001 Compliant • ESIGN Enforceable
+              <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                <CheckCircle2 className="size-3.5 text-emerald-600" />
+                <span>SOC-2 Ready · ISO 27001 · ESIGN Compliant</span>
               </div>
             </div>
 
-            {/* Product Column */}
-            <div className="space-y-3">
-              <div className="font-bold text-foreground text-xs uppercase tracking-wider">
-                Product
-              </div>
-              <ul className="space-y-2 font-medium">
-                <li>
-                  <a href="#features" className="hover:text-foreground transition-colors">
-                    Intake & Forms Engine
-                  </a>
-                </li>
-                <li>
-                  <a href="#studio" className="hover:text-foreground transition-colors">
-                    Playbook Redline Studio
-                  </a>
-                </li>
-                <li>
-                  <a href="#how-it-works" className="hover:text-foreground transition-colors">
-                    Workflow Automation
-                  </a>
-                </li>
-                <li>
-                  <a href="#collaboration" className="hover:text-foreground transition-colors">
-                    E-Signatures & Audit Trail
-                  </a>
-                </li>
-                <li>
-                  <a href="#security" className="hover:text-foreground transition-colors">
-                    Renewal Tracking
-                  </a>
-                </li>
+            <div className="space-y-2.5">
+              <div className="font-semibold text-slate-900 text-[11.5px]">Platform</div>
+              <ul className="space-y-1.5">
+                <li><a href="#platform" className="hover:text-slate-900 transition-colors">Multi-Entity Vault</a></li>
+                <li><a href="#lifecycle" className="hover:text-slate-900 transition-colors">Approval Workflows</a></li>
+                <li><a href="#studio" className="hover:text-slate-900 transition-colors">Playbook Redlining</a></li>
+                <li><a href="#security" className="hover:text-slate-900 transition-colors">Security &amp; Retention</a></li>
               </ul>
             </div>
 
-            {/* Solutions Column */}
-            <div className="space-y-3">
-              <div className="font-bold text-foreground text-xs uppercase tracking-wider">
-                Solutions
-              </div>
-              <ul className="space-y-2 font-medium">
-                <li>
-                  <Link href="/solutions#hr" className="hover:text-primary transition-colors flex items-center gap-1.5">
-                    <span>People & HR Operations</span>
-                    <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-bold">New</span>
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/solutions#legal" className="hover:text-foreground transition-colors">
-                    General Counsel & Legal
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/solutions#procurement" className="hover:text-foreground transition-colors">
-                    Procurement & Sourcing
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/solutions#finance" className="hover:text-foreground transition-colors">
-                    Finance & Commercial Operations
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/solutions#industries" className="hover:text-foreground transition-colors">
-                    Healthcare & Life Sciences
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/solutions#industries" className="hover:text-foreground transition-colors">
-                    FinTech & Enterprise SaaS
-                  </Link>
-                </li>
+            <div className="space-y-2.5">
+              <div className="font-semibold text-slate-900 text-[11.5px]">Solutions</div>
+              <ul className="space-y-1.5">
+                <li><Link href="/solutions#legal" className="hover:text-slate-900 transition-colors">Legal &amp; Counsel</Link></li>
+                <li><Link href="/solutions#procurement" className="hover:text-slate-900 transition-colors">Procurement</Link></li>
+                <li><Link href="/solutions#finance" className="hover:text-slate-900 transition-colors">Finance &amp; Ops</Link></li>
+                <li><Link href="/solutions#hr" className="hover:text-slate-900 transition-colors">People &amp; HR</Link></li>
               </ul>
             </div>
 
-            {/* Legal & Governance Column */}
-            <div className="space-y-3">
-              <div className="font-bold text-foreground text-xs uppercase tracking-wider">
-                Company & Legal
-              </div>
-              <ul className="space-y-2 font-medium">
-                <li>
-                  <a href="#" className="hover:text-foreground transition-colors">
-                    Privacy Policy
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-foreground transition-colors">
-                    Terms of Service
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-foreground transition-colors">
-                    Security Whitepaper
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-foreground transition-colors">
-                    Compliance Architecture
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-foreground transition-colors">
-                    Contact Enterprise Sales
-                  </a>
-                </li>
+            <div className="space-y-2.5">
+              <div className="font-semibold text-slate-900 text-[11.5px]">Access</div>
+              <ul className="space-y-1.5">
+                <li><Link href="/auth/login" className="hover:text-[#4F63F5] transition-colors">Workspace Sign In</Link></li>
+                <li><a href="#security" className="hover:text-slate-900 transition-colors">Trust &amp; Compliance</a></li>
+                <li><Link href="/solutions" className="hover:text-slate-900 transition-colors">Enterprise Overview</Link></li>
               </ul>
             </div>
           </div>
 
-          <div className="border-t border-border/80 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] font-medium text-muted-foreground">
-            <div>&copy; {new Date().getFullYear()} Mkataba Enterprise Inc. All rights reserved.</div>
-            <div className="flex items-center gap-6">
-              <a href="#" className="hover:text-foreground transition-colors">Trust Center</a>
-              <a href="#" className="hover:text-foreground transition-colors">System Status</a>
-              <a href="#" className="hover:text-foreground transition-colors">Security Disclosures</a>
+          <div className="border-t border-slate-200/80 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
+            <div>&copy; {new Date().getFullYear()} Mkataba Enterprise. All rights reserved.</div>
+            <div className="flex items-center gap-5">
+              <span>Privacy</span>
+              <span>Terms</span>
+              <span>Security</span>
             </div>
           </div>
         </div>

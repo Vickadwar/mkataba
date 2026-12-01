@@ -18,12 +18,14 @@ import {
   X,
 } from "lucide-react";
 import { MOCK_TRADEMARKS, TrademarkRecord } from "@/lib/mock-data";
+import { ModernDatePicker } from "@/components/ui/modern-date-picker";
 import { cn } from "@/lib/utils";
 
 export default function TrademarksPage() {
   const [trademarksList, setTrademarksList] = React.useState<TrademarkRecord[]>(MOCK_TRADEMARKS);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [newModalOpen, setNewModalOpen] = React.useState(false);
+  const [renewalDate, setRenewalDate] = React.useState("2036-04-20");
 
   const filteredTrademarks = React.useMemo(() => {
     return trademarksList.filter(
@@ -46,8 +48,8 @@ export default function TrademarksPage() {
               <Copyright className="size-5 text-secondary" />
               <span>Intellectual Property & Trademarks Portfolio</span>
             </h1>
-            <span className="rounded-full bg-secondary/15 text-secondary border border-secondary/30 px-2.5 py-0.5 text-xs font-semibold">
-              Grounded in `src/db/schema/ip.ts`
+            <span className="rounded-full bg-primary/10 text-primary border border-primary/20 px-2.5 py-0.5 text-[11px] font-medium">
+              Global IP Registry
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -228,10 +230,11 @@ export default function TrademarksPage() {
 
               <div>
                 <label className="font-medium text-foreground block mb-1">10-Year Statutory Renewal Date</label>
-                <input
-                  type="date"
-                  defaultValue="2036-04-20"
-                  className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-foreground outline-none focus:border-primary"
+                <ModernDatePicker
+                  value={renewalDate}
+                  onChange={setRenewalDate}
+                  showTermPresets
+                  size="compact"
                 />
               </div>
             </div>

@@ -29,6 +29,7 @@ import {
   MOCK_COMPANIES,
 } from "@/lib/mock-data";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { ModernDatePicker } from "@/components/ui/modern-date-picker";
 import { ContractWysiwygEditor } from "@/components/ui/contract-wysiwyg-editor";
 import { cn } from "@/lib/utils";
 
@@ -1092,11 +1093,11 @@ export default function NewContractPage() {
               <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
                 Effective Date
               </label>
-              <input
-                type="date"
+              <ModernDatePicker
                 value={formData.effectiveDate}
-                onChange={(e) => handleInputChange("effectiveDate", e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none"
+                onChange={(val) => handleInputChange("effectiveDate", val)}
+                size="compact"
+                placeholder="Select effective date"
               />
             </div>
 
@@ -1104,11 +1105,13 @@ export default function NewContractPage() {
               <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
                 Expiration Date
               </label>
-              <input
-                type="date"
+              <ModernDatePicker
                 value={formData.expirationDate}
-                onChange={(e) => handleInputChange("expirationDate", e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none"
+                onChange={(val) => handleInputChange("expirationDate", val)}
+                min={formData.effectiveDate || undefined}
+                showTermPresets
+                size="compact"
+                placeholder="Select expiration date"
               />
             </div>
 
@@ -1546,11 +1549,11 @@ export default function NewContractPage() {
                 <label className="text-xs font-bold text-foreground block">
                   Effective Commencement Date
                 </label>
-                <input
-                  type="date"
+                <ModernDatePicker
                   value={formData.effectiveDate}
-                  onChange={(e) => handleInputChange("effectiveDate", e.target.value)}
-                  className="w-full rounded-xl border border-input bg-background px-4 py-2.5 text-xs sm:text-sm text-foreground font-medium shadow-2xs"
+                  onChange={(val) => handleInputChange("effectiveDate", val)}
+                  size="default"
+                  placeholder="Select commencement date"
                 />
               </div>
 
@@ -1558,11 +1561,13 @@ export default function NewContractPage() {
                 <label className="text-xs font-bold text-foreground block">
                   Expiration Date
                 </label>
-                <input
-                  type="date"
+                <ModernDatePicker
                   value={formData.expirationDate}
-                  onChange={(e) => handleInputChange("expirationDate", e.target.value)}
-                  className="w-full rounded-xl border border-input bg-background px-4 py-2.5 text-xs sm:text-sm text-foreground font-medium shadow-2xs"
+                  onChange={(val) => handleInputChange("expirationDate", val)}
+                  min={formData.effectiveDate || undefined}
+                  showTermPresets
+                  size="default"
+                  placeholder="Select expiration date"
                 />
               </div>
 
