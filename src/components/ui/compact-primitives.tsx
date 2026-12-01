@@ -309,6 +309,7 @@ export interface ActionDropdownItem {
   href?: string;
   onClick?: () => void;
   icon?: React.ElementType;
+  danger?: boolean;
 }
 
 export function ActionDropdown({
@@ -355,9 +356,21 @@ export function ActionDropdown({
             const Icon = item.icon;
             const inner = (
               <>
-                {Icon && <Icon className="size-3.5 text-primary shrink-0 mt-0.5" />}
+                {Icon && (
+                  <Icon
+                    className={cn(
+                      "size-3.5 shrink-0 mt-0.5",
+                      item.danger ? "text-destructive" : "text-primary"
+                    )}
+                  />
+                )}
                 <div className="min-w-0">
-                  <div className="text-[12px] font-medium text-foreground leading-tight">
+                  <div
+                    className={cn(
+                      "text-[12px] font-medium leading-tight",
+                      item.danger ? "text-destructive" : "text-foreground"
+                    )}
+                  >
                     {item.label}
                   </div>
                   {item.description && (

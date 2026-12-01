@@ -19,6 +19,7 @@ import {
   type StatusTone,
 } from "@/components/ui/compact-primitives";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { useAppFeedback } from "@/components/ui/app-feedback";
 
 export interface PartySummaryRow {
   id: string;
@@ -58,6 +59,7 @@ export function PartiesClient({
   initialData: { parties: PartySummaryRow[]; totalAgreementsCount: number };
 }) {
   const router = useRouter();
+  const { notify } = useAppFeedback();
   const [parties, setParties] = React.useState<PartySummaryRow[]>(initialData.parties);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedRisk, setSelectedRisk] = React.useState("ALL");
@@ -73,7 +75,6 @@ export function PartiesClient({
   const [newCurrency, setNewCurrency] = React.useState("KES");
   const [newEmail, setNewEmail] = React.useState("");
   const [saving, setSaving] = React.useState(false);
-  const [toast, setToast] = React.useState<string | null>(null);
 
   const filtered = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -135,8 +136,7 @@ export function PartiesClient({
         setNewTaxPin("");
         setNewIndustry("");
         setNewEmail("");
-        setToast("Counterparty added.");
-        setTimeout(() => setToast(null), 3000);
+        notify("Counterparty added.", "success");
       }
     } finally {
       setSaving(false);
@@ -160,13 +160,6 @@ export function PartiesClient({
           </button>
         }
       />
-
-      {toast && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-medium text-emerald-700">
-          <CheckCircle2 className="size-3.5" />
-          <span>{toast}</span>
-        </div>
-      )}
 
       <MetricStrip
         items={[

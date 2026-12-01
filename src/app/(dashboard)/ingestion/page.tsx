@@ -452,8 +452,8 @@ export default function IngestionPage() {
 
       {/* Toast Notification Alert */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 rounded-xl bg-foreground text-background px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs font-bold border border-border animate-in slide-in-from-bottom-3 duration-200">
-          <CheckCircle2 className="size-4 text-emerald-400 shrink-0" />
+        <div className="fixed top-4 right-4 z-50 rounded-xl bg-card text-foreground px-3.5 py-2.5 shadow-lg flex items-center gap-2.5 text-[12px] font-medium border border-emerald-500/30 animate-in slide-in-from-top-2 duration-200">
+          <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
           <span>{toastMessage}</span>
           <button
             onClick={() => setToastMessage(null)}

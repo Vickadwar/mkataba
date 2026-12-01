@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ModernSelect } from "@/components/ui/modern-select";
+import { AppFeedbackProvider } from "@/components/ui/app-feedback";
 
 /**
  * ============================================================================
@@ -362,6 +363,7 @@ export default function DashboardLayout({
   };
 
   return (
+    <AppFeedbackProvider>
     <div className="flex h-screen w-full overflow-hidden bg-background">
       {/* =========================================================================
           CLICKUP-INSPIRED WORKSPACE SIDEBAR WITH COLLAPSIBLE SUBMENUS
@@ -841,7 +843,7 @@ export default function DashboardLayout({
                     : "Click to select a .PDF or .DOCX contract document"}
                 </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5">
-                  Automatically stored in Supabase Storage &amp; indexed in PostgreSQL
+                  Automatically encrypted, indexed, and archived in the contract vault
                 </div>
               </div>
             </div>
@@ -1092,5 +1094,6 @@ export default function DashboardLayout({
         </div>
       )}
     </div>
+    </AppFeedbackProvider>
   );
 }

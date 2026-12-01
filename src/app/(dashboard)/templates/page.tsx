@@ -249,10 +249,10 @@ export default function TemplatesPage() {
           <button
             type="button"
             onClick={handleStartNewTemplate}
-            className="flex items-center gap-1.5 rounded-lg bg-foreground px-3.5 py-2 text-xs font-bold text-background hover:opacity-90 transition-all"
+            className="flex items-center gap-1.5 h-8 rounded-lg bg-primary px-3.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 transition-all shadow-2xs"
           >
             <Plus className="size-3.5" />
-            <span>+ New Contract Template</span>
+            <span>New Contract Template</span>
           </button>
         </div>
       </div>
@@ -277,7 +277,7 @@ export default function TemplatesPage() {
                     className={cn(
                       "p-3.5 rounded-xl border cursor-pointer transition-all space-y-1.5 text-xs",
                       isSelected
-                        ? "border-foreground bg-muted/50 ring-1 ring-foreground"
+                        ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
                         : "border-border bg-background hover:bg-muted/30"
                     )}
                   >
@@ -372,10 +372,10 @@ export default function TemplatesPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-4 py-2 text-xs font-bold text-background hover:opacity-90 transition-all disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-primary px-3.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 transition-all disabled:opacity-50 shadow-2xs"
               >
                 <Save className="size-3.5" />
-                <span>{saving ? "Saving..." : "Save Template to DB"}</span>
+                <span>{saving ? "Saving..." : "Save Template"}</span>
               </button>
             </div>
 

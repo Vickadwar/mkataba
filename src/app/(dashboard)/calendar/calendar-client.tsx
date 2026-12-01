@@ -8,13 +8,13 @@ import {
   Plus,
   Download,
   Copy,
-  CheckCircle2,
   X,
   CalendarDays,
   List,
   ArrowUpRight,
   Share2,
   Search,
+  Check,
 } from "lucide-react";
 import {
   PageHeader,
@@ -24,6 +24,7 @@ import {
   type StatusTone,
 } from "@/components/ui/compact-primitives";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { useAppFeedback } from "@/components/ui/app-feedback";
 import { cn } from "@/lib/utils";
 
 export interface CalendarMilestoneItem {
@@ -51,6 +52,12 @@ export interface CalendarMilestoneItem {
   ownerName: string;
 }
 
+const PAGE_SIZE_OPTIONS: SelectOption[] = [
+  { value: "10", label: "10 / page" },
+  { value: "20", label: "20 / page" },
+  { value: "50", label: "50 / page" },
+];
+
 function getEventPill(type: string): { label: string; tone: StatusTone } {
   switch (type) {
     case "renewal_deadline":
@@ -76,10 +83,14 @@ export function CalendarClient({
     departments: { id: string; name: string }[];
   };
 }) {
+  const { notify } = useAppFeedback();
   const [events, setEvents] = React.useState<CalendarMilestoneItem[]>(initialData.events);
   const [viewMode, setViewMode] = React.useState<"month" | "agenda">("agenda");
   const [selectedType, setSelectedType] = React.useState("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(10);
+
   const [currentMonth, setCurrentMonth] = React.useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -92,12 +103,6 @@ export function CalendarClient({
   const [newAgreementId, setNewAgreementId] = React.useState(initialData.agreements[0]?.id || "");
   const [newDesc, setNewDesc] = React.useState("");
   const [saving, setSaving] = React.useState(false);
-  const [toast, setToast] = React.useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3200);
-  };
 
   const filtered = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -107,10 +112,22 @@ export function CalendarClient({
         !q ||
         e.title.toLowerCase().includes(q) ||
         e.counterparty.toLowerCase().includes(q) ||
-        e.contractNumber.toLowerCase().includes(q);
+        e.contractNumber.toLowerCase().includes(q) ||
+        e.subsidiaryName.toLowerCase().includes(q);
       return matchesType && matchesSearch;
     });
   }, [events, selectedType, searchQuery]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedType, searchQuery]);
+
+  const totalItems = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const paginatedEvents = React.useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, currentPage, pageSize]);
 
   const urgentCount = events.filter((e) => e.status === "urgent" || e.urgency === "critical").length;
 
@@ -136,7 +153,7 @@ export function CalendarClient({
     link.download = "mkataba-milestones.ics";
     link.click();
     URL.revokeObjectURL(url);
-    showToast("Calendar exported (.ics).");
+    notify("Calendar exported (.ics).", "success");
   };
 
   const handleComplete = async (evt: CalendarMilestoneItem) => {
@@ -150,7 +167,7 @@ export function CalendarClient({
         body: JSON.stringify({ status: "completed" }),
       }).catch(() => {});
     }
-    showToast("Milestone marked complete.");
+    notify("Milestone marked as completed.", "success");
   };
 
   const handleCreateMilestone = async (e: React.FormEvent) => {
@@ -177,14 +194,13 @@ export function CalendarClient({
         setNewModalOpen(false);
         setNewTitle("");
         setNewDesc("");
-        showToast("Milestone scheduled.");
+        notify("Contract milestone scheduled.", "success");
       }
     } finally {
       setSaving(false);
     }
   };
 
-  // Month grid calculation
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
   const monthLabel = currentMonth.toLocaleString("en-US", { month: "long", year: "numeric" });
@@ -215,7 +231,6 @@ export function CalendarClient({
 
   return (
     <div className="w-full space-y-4 pb-8">
-      {/* Strictly Single-Row Header — Zero Wrapping into Two Rows */}
       <PageHeader
         title="Contract Calendar"
         count={`${urgentCount} urgent`}
@@ -258,12 +273,12 @@ export function CalendarClient({
                   onClick: handleExportICS,
                 },
                 {
-                  label: "Copy iCal Subscription URL",
-                  description: "Subscribe to live contract cutoff updates",
+                  label: "Copy Feed URL",
+                  description: "Copy live calendar feed link",
                   icon: Copy,
                   onClick: () => {
                     navigator.clipboard.writeText(`${window.location.origin}/api/v1/calendar`);
-                    showToast("Calendar feed URL copied.");
+                    notify("Calendar feed URL copied to clipboard.", "info");
                   },
                 },
               ]}
@@ -281,14 +296,6 @@ export function CalendarClient({
         }
       />
 
-      {toast && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-medium text-emerald-700">
-          <CheckCircle2 className="size-3.5" />
-          <span>{toast}</span>
-        </div>
-      )}
-
-      {/* Noviq Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <PillFilterBar
           value={selectedType}
@@ -313,85 +320,157 @@ export function CalendarClient({
           ]}
         />
 
-        <div className="relative w-full sm:w-60">
+        <div className="relative w-full sm:w-64">
           <Search className="absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter milestones..."
+            placeholder="Search milestone, contract, entity..."
             className="w-full h-7 rounded-lg border border-border bg-card pl-8 pr-2.5 text-[12px] outline-none focus:border-primary"
           />
         </div>
       </div>
 
-      {/* AGENDA VIEW (Compact Floating Rows) */}
+      {/* ELEVATED PAGINATED AGENDA TABLE */}
       {viewMode === "agenda" ? (
-        <div className="rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(16,24,40,0.03)] overflow-hidden">
-          {filtered.length === 0 ? (
-            <div className="p-10 text-center text-[12px] text-muted-foreground">
-              No scheduled contract milestones match your filter.
-            </div>
-          ) : (
-            <div className="divide-y divide-border/80">
-              {filtered.map((evt) => {
-                const pill = getEventPill(evt.eventType);
-                const isDone = evt.status === "completed";
-                return (
-                  <div
-                    key={evt.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition-colors"
-                  >
-                    <div className="flex items-start sm:items-center gap-3 min-w-0">
-                      <div className="w-24 shrink-0 rounded-lg border border-border bg-background/70 px-2.5 py-1.5 text-center">
-                        <div className="text-[11.5px] font-semibold text-foreground tabular-nums">
-                          {evt.date}
-                        </div>
-                      </div>
-
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[12.5px] font-medium text-foreground truncate">
-                            {evt.title}
+        <div className="rounded-xl border border-border bg-card shadow-[0_1px_3px_rgba(16,24,40,0.04)] overflow-visible">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border bg-muted/30 text-[11px] font-medium text-muted-foreground">
+                  <th className="px-4 py-2.5 w-28">Due Date</th>
+                  <th className="px-3 py-2.5">Milestone &amp; Agreement</th>
+                  <th className="px-3 py-2.5">Counterparty</th>
+                  <th className="px-3 py-2.5">Entity</th>
+                  <th className="px-3 py-2.5">Category</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/80">
+                {paginatedEvents.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-12 text-center text-[12px] text-muted-foreground">
+                      No scheduled contract milestones match your filter.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedEvents.map((evt) => {
+                    const pill = getEventPill(evt.eventType);
+                    const isDone = evt.status === "completed";
+                    return (
+                      <tr key={evt.id} className="hover:bg-muted/30 transition-colors">
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <span className="inline-flex items-center rounded-md border border-border bg-background px-2 py-1 text-[11.5px] font-semibold text-foreground tabular-nums">
+                            {evt.date}
                           </span>
+                        </td>
+
+                        <td className="px-3 py-2.5 max-w-[290px]">
+                          <div className="text-[12.5px] font-medium text-foreground truncate">
+                            {evt.title}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground font-mono truncate">
+                            {evt.contractNumber}
+                          </div>
+                        </td>
+
+                        <td className="px-3 py-2.5 text-[12px] text-foreground max-w-[160px] truncate">
+                          {evt.counterparty}
+                        </td>
+
+                        <td className="px-3 py-2.5 text-[11.5px] text-muted-foreground max-w-[160px] truncate">
+                          {evt.subsidiaryName}
+                        </td>
+
+                        <td className="px-3 py-2.5">
                           <StatusPill label={pill.label} tone={pill.tone} dot={false} />
+                        </td>
+
+                        <td className="px-3 py-2.5">
                           {isDone ? (
                             <StatusPill label="Completed" tone="success" />
                           ) : evt.status === "urgent" ? (
                             <StatusPill label="Urgent" tone="danger" />
-                          ) : null}
-                        </div>
-                        <div className="text-[11.5px] text-muted-foreground truncate">
-                          {evt.contractNumber} • {evt.counterparty} • {evt.subsidiaryName}
-                        </div>
-                      </div>
-                    </div>
+                          ) : (
+                            <StatusPill label="Scheduled" tone="neutral" />
+                          )}
+                        </td>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {!isDone && (
-                        <button
-                          type="button"
-                          onClick={() => handleComplete(evt)}
-                          className="h-7 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium text-foreground hover:bg-muted"
-                        >
-                          Mark Done
-                        </button>
-                      )}
-                      {evt.agreementId && (
-                        <Link
-                          href={`/contracts/${evt.agreementId}`}
-                          className="inline-flex items-center gap-1 h-7 rounded-md border border-border bg-card px-2.5 text-[11px] font-medium text-primary hover:bg-primary/5"
-                        >
-                          <span>Open</span>
-                          <ArrowUpRight className="size-3" />
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {!isDone && (
+                              <button
+                                type="button"
+                                onClick={() => handleComplete(evt)}
+                                className="inline-flex items-center gap-1 h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
+                                title="Mark Completed"
+                              >
+                                <Check className="size-3 text-emerald-600" />
+                                <span>Done</span>
+                              </button>
+                            )}
+                            {evt.agreementId && (
+                              <Link
+                                href={`/contracts/${evt.agreementId}`}
+                                className="inline-flex items-center gap-1 h-7 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-primary hover:bg-primary/5"
+                              >
+                                <span>Open</span>
+                                <ArrowUpRight className="size-3" />
+                              </Link>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 border-t border-border text-[11.5px] text-muted-foreground">
+            <div>
+              Showing {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1}–
+              {Math.min(currentPage * pageSize, totalItems)} of {totalItems} milestones
             </div>
-          )}
+            <div className="flex items-center gap-2.5">
+              <div className="w-28">
+                <ModernSelect
+                  value={String(pageSize)}
+                  onChange={(v) => {
+                    setPageSize(Number(v));
+                    setCurrentPage(1);
+                  }}
+                  options={PAGE_SIZE_OPTIONS}
+                  size="compact"
+                />
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="rounded-md border border-border p-1 hover:bg-muted disabled:opacity-40"
+                >
+                  <ChevronLeft className="size-3.5" />
+                </button>
+                <span className="px-2 font-medium text-foreground tabular-nums">
+                  {currentPage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="rounded-md border border-border p-1 hover:bg-muted disabled:opacity-40"
+                >
+                  <ChevronRight className="size-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       ) : (
         /* COMPACT MONTH GRID */
@@ -473,8 +552,8 @@ export function CalendarClient({
 
       {/* Schedule Milestone Modal */}
       {newModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-[14px] font-semibold text-foreground">Schedule Milestone</h3>
               <button type="button" onClick={() => setNewModalOpen(false)} className="p-1 text-muted-foreground">

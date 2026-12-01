@@ -204,7 +204,7 @@ export default function NewSubsidiaryPage() {
 
     setIsSubmitting(false);
     setSuccessMessage(
-      `Subsidiary "${name}" (${currency}) saved to PostgreSQL! Redirecting...`
+      `Subsidiary "${name}" (${currency}) created successfully! Redirecting...`
     );
 
     setTimeout(() => {

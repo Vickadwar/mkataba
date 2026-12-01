@@ -22,6 +22,7 @@ import {
   type StatusTone,
 } from "@/components/ui/compact-primitives";
 import { cn } from "@/lib/utils";
+import { useAppFeedback } from "@/components/ui/app-feedback";
 
 export interface InboxApprovalItem {
   id: string;
@@ -70,13 +71,10 @@ export function InboxClient({ initialItems }: { initialItems: InboxApprovalItem[
   const [searchQuery, setSearchQuery] = React.useState("");
   const [actionNotes, setActionNotes] = React.useState("");
   const [syncing, setSyncing] = React.useState(false);
+  const { notify } = useAppFeedback();
   const [processingAction, setProcessingAction] = React.useState(false);
-  const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const showToast = (type: "success" | "error", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 3500);
-  };
+  const showToast = (type: "success" | "error", text: string) => notify(text, type);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -193,29 +191,6 @@ export function InboxClient({ initialItems }: { initialItems: InboxApprovalItem[
           </button>
         }
       />
-
-      {feedback && (
-        <div
-          className={cn(
-            "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium",
-            feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-rose-200 bg-rose-50 text-rose-700"
-          )}
-        >
-          <span className="flex items-center gap-2">
-            {feedback.type === "success" ? (
-              <CheckCircle2 className="size-3.5" />
-            ) : (
-              <AlertCircle className="size-3.5" />
-            )}
-            {feedback.text}
-          </span>
-          <button type="button" onClick={() => setFeedback(null)}>
-            <X className="size-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Clean Noviq Underline Tabs + Compact Search */}
       <UnderlineTabs

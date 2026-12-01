@@ -632,7 +632,7 @@ export default function NewContractPage() {
         }));
 
         setParseFeedback(
-          `Uploaded & parsed "${p.fileName}" (${p.pageCount} page(s), SHA-256: ${p.sha256Hash.slice(0, 12)}...) into Supabase Storage!`
+          `Uploaded & parsed "${p.fileName}" (${p.pageCount} page(s), SHA-256: ${p.sha256Hash.slice(0, 12)}...) into Vault Storage.`
         );
       } else {
         setParseFeedback(`Attached "${file.name}" ready to save into repository.`);
@@ -790,20 +790,20 @@ export default function NewContractPage() {
       />
 
       {/* Top Breadcrumb & Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
-        <div className="space-y-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
+        <div className="space-y-0.5">
           <Link
             href="/contracts"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="size-3.5" />
             <span>Back to Contracts</span>
           </Link>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
-            Create Master Agreement
+          <h1 className="text-[18px] font-semibold tracking-tight text-foreground leading-snug">
+            New Contract
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground font-medium">
-            Your progress is automatically preserved as you move between steps.
+          <p className="text-[12px] text-muted-foreground">
+            Choose one starting point below — your progress is saved automatically.
           </p>
         </div>
 
@@ -811,11 +811,11 @@ export default function NewContractPage() {
           <button
             type="button"
             onClick={handleResetDraftForm}
-            className="rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex items-center gap-1.5"
+            className="h-8 rounded-lg border border-border bg-card px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors inline-flex items-center gap-1.5"
             title="Clear form and start fresh"
           >
             <RotateCcw className="size-3.5" />
-            <span>Reset Form</span>
+            <span>Reset</span>
           </button>
 
           {initiationMode !== "executed" && (
@@ -826,10 +826,10 @@ export default function NewContractPage() {
                 handleSubmit("draft", true);
               }}
               disabled={submitting}
-              className="rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors shadow-2xs flex items-center gap-1.5"
+              className="h-8 rounded-lg border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:bg-muted transition-colors inline-flex items-center gap-1.5"
             >
-              <Scale className="size-3.5 text-muted-foreground" />
-              <span>Save &amp; Open Authoring Studio</span>
+              <Scale className="size-3.5 text-primary" />
+              <span>Save Draft</span>
             </button>
           )}
 
@@ -839,102 +839,94 @@ export default function NewContractPage() {
               handleSubmit(initiationMode === "executed" ? "active" : "internal_review")
             }
             disabled={submitting}
-            className="rounded-xl bg-foreground px-4 py-2 text-xs font-bold text-background hover:opacity-90 transition-all shadow-sm active:scale-[0.98] disabled:opacity-50"
+            className="h-8 rounded-lg bg-primary px-4 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 transition-all shadow-2xs disabled:opacity-50"
           >
             {submitting
-              ? "Saving to Database..."
+              ? "Saving..."
               : initiationMode === "executed"
-              ? "Archive Active Contract"
+              ? "Archive Signed Contract"
               : "Save & Route for Review"}
           </button>
         </div>
       </div>
 
-      {/* 3-Mode Initiation Selector */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setInitiationMode("header");
-            handleInputChange("isExecutedUpload", false);
-          }}
-          className={cn(
-            "p-3.5 rounded-xl border text-left transition-all flex items-start justify-between gap-3",
-            initiationMode === "header"
-              ? "border-foreground bg-muted/50 ring-1 ring-foreground"
-              : "border-border bg-card hover:bg-muted/30"
-          )}
-        >
-          <div className="flex items-start gap-2.5">
-            <div className="size-8 rounded-lg bg-muted text-foreground flex items-center justify-center shrink-0 mt-0.5">
-              <FileText className="size-4" />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-foreground">
-                1. Create from Header &amp; Author
-              </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">
-                Fill contract parameters, auto-load templates by Contract Type, and route for approval.
-              </div>
-            </div>
-          </div>
-        </button>
+      {/* Crystal-Clear Radio Starting-Point Chooser (Pick ONE Path) */}
+      <div className="rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.03)] space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11.5px] font-semibold text-foreground">
+            Select how you want to start this contract
+          </span>
+          <span className="text-[11px] text-muted-foreground">
+            Choose one starting path
+          </span>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setInitiationMode("upload_draft");
-            handleInputChange("isExecutedUpload", false);
-          }}
-          className={cn(
-            "p-3.5 rounded-xl border text-left transition-all flex items-start justify-between gap-3",
-            initiationMode === "upload_draft"
-              ? "border-foreground bg-muted/50 ring-1 ring-foreground"
-              : "border-border bg-card hover:bg-muted/30"
-          )}
-        >
-          <div className="flex items-start gap-2.5">
-            <div className="size-8 rounded-lg bg-muted text-foreground flex items-center justify-center shrink-0 mt-0.5">
-              <UploadCloud className="size-4" />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-foreground">
-                2. Upload Draft (.DOCX / .PDF)
-              </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">
-                Upload a third-party draft to extract clauses, collaborate, amend, and approve.
-              </div>
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setInitiationMode("executed");
-            handleInputChange("isExecutedUpload", true);
-          }}
-          className={cn(
-            "p-3.5 rounded-xl border text-left transition-all flex items-start justify-between gap-3",
-            initiationMode === "executed"
-              ? "border-foreground bg-muted/50 ring-1 ring-foreground"
-              : "border-border bg-card hover:bg-muted/30"
-          )}
-        >
-          <div className="flex items-start gap-2.5">
-            <div className="size-8 rounded-lg bg-muted text-foreground flex items-center justify-center shrink-0 mt-0.5">
-              <FileCheck2 className="size-4" />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-foreground">
-                3. Upload Active Contract (Reference)
-              </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5">
-                Upload an already-executed PDF/DOCX and set tracking parameters (value, dates, cutoffs).
-              </div>
-            </div>
-          </div>
-        </button>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          {[
+            {
+              mode: "header" as const,
+              executed: false,
+              icon: FileText,
+              title: "Draft from Template",
+              badge: "Author Online",
+              desc: "Fill key parameters, load a standard clause template, and route for approvals.",
+            },
+            {
+              mode: "upload_draft" as const,
+              executed: false,
+              icon: UploadCloud,
+              title: "Import Draft for Review",
+              badge: "Counterparty Paper",
+              desc: "Upload a Word or PDF draft to redline, collaborate, and approve.",
+            },
+            {
+              mode: "executed" as const,
+              executed: true,
+              icon: FileCheck2,
+              title: "Archive Signed Contract",
+              badge: "Already Executed",
+              desc: "Log an already-signed contract directly into active renewal & obligation tracking.",
+            },
+          ].map((opt) => {
+            const active = initiationMode === opt.mode;
+            const Icon = opt.icon;
+            return (
+              <button
+                key={opt.mode}
+                type="button"
+                onClick={() => {
+                  setInitiationMode(opt.mode);
+                  handleInputChange("isExecutedUpload", opt.executed);
+                }}
+                className={cn(
+                  "p-3 rounded-xl border text-left transition-all flex items-start gap-2.5",
+                  active
+                    ? "border-primary bg-indigo-50/40 ring-1 ring-primary/30"
+                    : "border-border bg-background/50 hover:bg-muted/40"
+                )}
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
+                    active ? "border-primary bg-primary" : "border-slate-300 bg-white"
+                  )}
+                >
+                  {active && <span className="size-1.5 rounded-full bg-white" />}
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Icon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+                    <span className="text-[12.5px] font-semibold text-foreground">{opt.title}</span>
+                    <span className="rounded bg-muted px-1.5 py-0.2 text-[10px] font-medium text-muted-foreground">
+                      {opt.badge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-snug">{opt.desc}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Dedicated Fast Upload & Parameter Card when Mode 2 or Mode 3 is Selected */}
@@ -972,7 +964,7 @@ export default function NewContractPage() {
             <UploadCloud className="size-7 mx-auto text-muted-foreground" />
             <div className="text-xs font-semibold text-foreground">
               {parsingFile
-                ? "Parsing document & uploading to Supabase Storage..."
+                ? "Parsing document & uploading to vault..."
                 : formData.uploadedFileName
                 ? `Uploaded: ${formData.uploadedFileName}`
                 : "Click here to choose a .PDF or .DOCX file from your computer"}
@@ -1184,7 +1176,7 @@ export default function NewContractPage() {
                 handleSubmit(initiationMode === "executed" ? "active" : "internal_review")
               }
               disabled={submitting}
-              className="rounded-lg bg-foreground px-5 py-2 text-xs font-bold text-background hover:opacity-90 transition-all"
+              className="rounded-lg bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-all"
             >
               {submitting
                 ? "Saving..."
@@ -1209,7 +1201,7 @@ export default function NewContractPage() {
               className={cn(
                 "flex items-center gap-2.5 p-2.5 rounded-xl text-left transition-all",
                 isActive
-                  ? "bg-foreground text-background shadow-xs font-bold"
+                  ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                   : isCompleted
                   ? "hover:bg-muted text-foreground"
                   : "text-muted-foreground hover:text-foreground opacity-80"
@@ -1217,9 +1209,9 @@ export default function NewContractPage() {
             >
               <div
                 className={cn(
-                  "size-7 rounded-lg flex items-center justify-center shrink-0 text-xs font-black",
+                  "size-7 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold",
                   isActive
-                    ? "bg-background/20 text-background"
+                    ? "bg-white/20 text-white"
                     : isCompleted
                     ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                     : "bg-muted text-muted-foreground"
@@ -1228,11 +1220,11 @@ export default function NewContractPage() {
                 {isCompleted ? <Check className="size-3.5" /> : s.id}
               </div>
               <div className="truncate">
-                <div className="text-xs font-bold truncate leading-tight">{s.title}</div>
+                <div className="text-xs font-semibold truncate leading-tight">{s.title}</div>
                 <div
                   className={cn(
                     "text-[10px] truncate hidden md:block",
-                    isActive ? "text-background/80" : "text-muted-foreground"
+                    isActive ? "text-white/80" : "text-muted-foreground"
                   )}
                 >
                   {s.desc}
@@ -1251,7 +1243,7 @@ export default function NewContractPage() {
         {activeStep === 1 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="border-b border-border pb-4">
-              <h2 className="text-lg font-bold text-foreground">
+              <h2 className="text-[14px] font-semibold text-foreground">
                 Step 1: Agreement Identity &amp; Department Naming Series
               </h2>
               <p className="text-xs text-muted-foreground font-medium">
@@ -1389,7 +1381,7 @@ export default function NewContractPage() {
         {activeStep === 2 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="border-b border-border pb-4">
-              <h2 className="text-lg font-bold text-foreground">
+              <h2 className="text-[14px] font-semibold text-foreground">
                 Step 2: Counterparty Entity, Internal Subsidiary &amp; Authorized Signatory
               </h2>
               <p className="text-xs text-muted-foreground font-medium">
@@ -1508,7 +1500,7 @@ export default function NewContractPage() {
         {activeStep === 3 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="border-b border-border pb-4">
-              <h2 className="text-lg font-bold text-foreground">
+              <h2 className="text-[14px] font-semibold text-foreground">
                 Step 3: Commercial Terms, Valuation &amp; Milestone Horizon
               </h2>
               <p className="text-xs text-muted-foreground font-medium">
@@ -1606,7 +1598,7 @@ export default function NewContractPage() {
                     aria-checked={formData.autoRenew}
                     className={cn(
                       "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-                      formData.autoRenew ? "bg-foreground" : "bg-muted-foreground/30"
+                      formData.autoRenew ? "bg-primary" : "bg-muted-foreground/30"
                     )}
                   >
                     <span
@@ -1646,7 +1638,7 @@ export default function NewContractPage() {
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="border-b border-border pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold text-foreground">
+                <h2 className="text-[14px] font-semibold text-foreground">
                   Step 4: Protective Clause Switches, Assigned Template &amp; Word Editor
                 </h2>
                 <p className="text-xs text-muted-foreground font-medium">
@@ -1687,7 +1679,7 @@ export default function NewContractPage() {
                         aria-checked={isChecked}
                         className={cn(
                           "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-                          isChecked ? "bg-foreground" : "bg-muted-foreground/30"
+                          isChecked ? "bg-primary" : "bg-muted-foreground/30"
                         )}
                       >
                         <span
@@ -1787,7 +1779,7 @@ export default function NewContractPage() {
                     aria-checked={formData.isExecutedUpload}
                     className={cn(
                       "relative inline-flex h-4 w-8 shrink-0 items-center rounded-full transition-colors",
-                      formData.isExecutedUpload ? "bg-foreground" : "bg-muted-foreground/30"
+                      formData.isExecutedUpload ? "bg-primary" : "bg-muted-foreground/30"
                     )}
                   >
                     <span
@@ -1837,11 +1829,11 @@ export default function NewContractPage() {
         {activeStep === 5 && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <div className="border-b border-border pb-4">
-              <h2 className="text-lg font-bold text-foreground">
+              <h2 className="text-[14px] font-semibold text-foreground">
                 Step 5: Pre-Flight Review &amp; Validation Check
               </h2>
               <p className="text-xs text-muted-foreground font-medium">
-                Verify your contract metadata and attached workflow before saving to PostgreSQL.
+                Verify your contract metadata and attached workflow before saving to the repository.
               </p>
             </div>
 
@@ -1909,7 +1901,7 @@ export default function NewContractPage() {
             <button
               type="button"
               onClick={handleNextStep}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-foreground text-xs font-bold text-background hover:opacity-90 transition-all shadow-sm"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-xs"
             >
               <span>Continue to Step {activeStep + 1}</span>
               <ArrowRight className="size-3.5" />
@@ -1921,7 +1913,7 @@ export default function NewContractPage() {
                 handleSubmit(initiationMode === "executed" ? "active" : "internal_review")
               }
               disabled={submitting}
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-foreground text-xs font-bold text-background hover:opacity-90 transition-all shadow-sm active:scale-[0.98] disabled:opacity-50"
+              className="flex items-center gap-1.5 px-5 py-2 rounded-lg bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-xs active:scale-[0.98] disabled:opacity-50"
             >
               <span>{submitting ? "Publishing Agreement..." : "Finalize & Submit Agreement"}</span>
               <Check className="size-3.5" />

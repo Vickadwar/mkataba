@@ -14,8 +14,6 @@ import {
   Copy,
   Check,
   RefreshCw,
-  CheckCircle2,
-  AlertCircle,
   Ban,
   Save,
   X,
@@ -25,6 +23,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { MetricStrip, StatusPill } from "@/components/ui/compact-primitives";
+import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
 import { cn } from "@/lib/utils";
 
 interface LiveSessionRow {
@@ -79,6 +79,7 @@ function genPassword(): string {
 export default function UserDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { notify, confirm } = useAppFeedback();
   const userId = String(params?.id || "");
 
   const [user, setUser] = React.useState<UserDetailData | null>(null);
@@ -119,15 +120,7 @@ export default function UserDetailPage() {
   const [deletingUser, setDeletingUser] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
-  const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  const showToast = (type: "success" | "error", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 4500);
-  };
-
   const loadAll = React.useCallback(async () => {
-    setLoading(true);
     try {
       const [uRes, meRes, orgRes, rpRes] = await Promise.all([
         fetch(`/api/v1/users/${userId}`, { cache: "no-store" }),
@@ -167,23 +160,19 @@ export default function UserDetailPage() {
       }
 
       if (orgJson?.success) {
-        setDepartments(
-          (orgJson.departments || []).map((d: any) => ({ id: d.id, name: d.name }))
-        );
-        setEntities(
-          (orgJson.subsidiaries || []).map((s: any) => ({ id: s.id, name: s.name }))
-        );
+        setDepartments((orgJson.departments || []).map((d: any) => ({ id: d.id, name: d.name })));
+        setEntities((orgJson.subsidiaries || []).map((s: any) => ({ id: s.id, name: s.name })));
       }
 
       if (rpJson?.success && Array.isArray(rpJson.data)) {
         setRoleProfiles(rpJson.data);
       }
     } catch {
-      showToast("error", "Failed to load user details.");
+      notify("Failed to load user profile.", "error");
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, notify]);
 
   React.useEffect(() => {
     if (userId) loadAll();
@@ -207,13 +196,13 @@ export default function UserDetailPage() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        showToast("error", json?.error?.message || "Failed to update user.");
+        notify(json?.error?.message || "Failed to update user.", "error");
       } else {
-        showToast("success", "User profile and access settings updated.");
+        notify("User profile and access settings updated.", "success");
         loadAll();
       }
     } catch {
-      showToast("error", "Network error updating user.");
+      notify("Network error updating user.", "error");
     } finally {
       setSavingProfile(false);
     }
@@ -232,7 +221,7 @@ export default function UserDetailPage() {
         setDeleteError(json?.error?.message || "Failed to disable account.");
       } else {
         setDeleteModalOpen(false);
-        showToast("success", "Account has been disabled and all active sessions revoked.");
+        notify("Account disabled and all active sessions revoked.", "success");
         loadAll();
       }
     } catch {
@@ -251,11 +240,12 @@ export default function UserDetailPage() {
       if (!res.ok || !json.success) {
         setDeleteError(
           json?.error?.message ||
-            "This user has linked transactions and cannot be deleted. Disable their account instead."
+          "This user has linked transactions and cannot be deleted. Disable their account instead."
         );
         setDeletingUser(false);
         return;
       }
+      notify("User account permanently deleted.", "success");
       router.push("/users");
     } catch {
       setDeleteError("Network error deleting user.");
@@ -285,7 +275,7 @@ export default function UserDetailPage() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        showToast("error", json?.error?.message || "Password reset failed.");
+        notify(json?.error?.message || "Password reset failed.", "error");
         setResettingPwd(false);
         return;
       }
@@ -293,26 +283,57 @@ export default function UserDetailPage() {
         temporaryPassword: json.data.temporaryPassword,
         revokedSessionsCount: json.data.revokedSessionsCount,
       });
+      notify("Temporary password issued.", "success");
       setResettingPwd(false);
       loadAll();
     } catch {
-      showToast("error", "Network error resetting password.");
+      notify("Network error resetting password.", "error");
       setResettingPwd(false);
+    }
+  };
+
+  const handleReset2FA = async () => {
+    if (!user) return;
+    const ok = await confirm({
+      title: `Reset 2FA for ${user.name}?`,
+      description: "This clears their authenticator binding and requires fresh enrollment if 2FA policy applies.",
+      confirmLabel: "Reset 2FA",
+      variant: "danger",
+    });
+    if (!ok) return;
+    const res = await fetch("/api/v1/auth/2fa/disable", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId: user.id }),
+    });
+    if (res.ok) {
+      notify("Two-factor authentication reset for this user.", "success");
+      loadAll();
+    } else {
+      notify("Failed to reset 2FA.", "error");
     }
   };
 
   const handleRevokeSession = async (sessionId: string) => {
     const res = await fetch(`/api/v1/users/${userId}/sessions/${sessionId}`, { method: "DELETE" });
     if (res.ok) {
-      showToast("success", "Session terminated immediately.");
+      notify("Session terminated immediately.", "success");
       loadAll();
     }
   };
 
   const handleRevokeAllSessions = async () => {
+    if (!user) return;
+    const ok = await confirm({
+      title: `Revoke all sessions for ${user.name}?`,
+      description: `All ${user.sessions.length} signed-in device(s) will be logged out immediately.`,
+      confirmLabel: "Revoke All",
+      variant: "danger",
+    });
+    if (!ok) return;
     const res = await fetch(`/api/v1/users/${userId}/sessions`, { method: "DELETE" });
     if (res.ok) {
-      showToast("success", "All active sessions for this user were terminated.");
+      notify("All active sessions terminated.", "success");
       loadAll();
     }
   };
@@ -337,10 +358,16 @@ export default function UserDetailPage() {
   if (loading) {
     return (
       <div className="w-full space-y-4 pb-12 animate-pulse">
-        <div className="h-8 w-64 rounded-lg bg-muted" />
+        <div className="h-5 w-40 rounded bg-muted" />
+        <div className="h-14 w-full rounded-xl bg-card border border-border" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-20 rounded-xl bg-card border border-border" />
+          ))}
+        </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8 h-64 rounded-2xl bg-card border border-border" />
-          <div className="lg:col-span-4 h-64 rounded-2xl bg-card border border-border" />
+          <div className="lg:col-span-8 h-64 rounded-xl bg-card border border-border" />
+          <div className="lg:col-span-4 h-64 rounded-xl bg-card border border-border" />
         </div>
       </div>
     );
@@ -348,9 +375,11 @@ export default function UserDetailPage() {
 
   if (!user) {
     return (
-      <div className="w-full p-10 text-center space-y-3">
-        <p className="text-sm font-bold text-foreground">User not found or outside your entity scope.</p>
-        <Link href="/users" className="text-xs font-bold text-primary hover:underline">
+      <div className="w-full py-16 text-center space-y-3">
+        <p className="text-[13px] font-semibold text-foreground">
+          User not found or outside your entity scope.
+        </p>
+        <Link href="/users" className="text-xs font-medium text-primary hover:underline">
           ← Back to Users Directory
         </Link>
       </div>
@@ -358,109 +387,138 @@ export default function UserDetailPage() {
   }
 
   const isViewingSelf = viewerId === user.id;
+  const initials = user.name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
-    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-300">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
-        <div className="space-y-1">
-          <Link
-            href="/users"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground"
-          >
+    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-200">
+      {/* Compact Header */}
+      <div className="space-y-3">
+        <nav className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+          <Link href="/users" className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
             <ArrowLeft className="size-3.5" />
-            <span>Back to Users &amp; Access</span>
+            <span>Users &amp; Access</span>
           </Link>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl font-black tracking-tight text-foreground">{user.name}</h1>
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-0.5 text-[10px] font-bold border",
-                user.status === "active"
-                  ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-600"
-                  : "bg-destructive/10 border-destructive/25 text-destructive"
-              )}
-            >
-              {user.status === "suspended" ? "DISABLED" : user.status.toUpperCase()}
-            </span>
-            {user.mustResetPassword && (
-              <span className="rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-600 px-2.5 py-0.5 text-[10px] font-bold">
-                Password Reset Required on Next Login
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-            <span className="inline-flex items-center gap-1">
-              <Mail className="size-3" /> {user.email}
-            </span>
-            {user.phoneNumber && (
-              <span className="inline-flex items-center gap-1">
-                <Phone className="size-3" /> {user.phoneNumber}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1 font-semibold text-primary">
-              {user.entityScopeType === "overall" ? <Globe className="size-3" /> : <Building2 className="size-3" />}
-              {user.entityName}
-            </span>
-          </div>
-        </div>
+          <span>/</span>
+          <span className="font-medium text-foreground">{user.name}</span>
+        </nav>
 
-        {/* Admin Actions */}
-        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
-          {viewerCanResetPwd && (
-            <button
-              type="button"
-              onClick={openResetModal}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-colors"
-            >
-              <KeyRound className="size-3.5" />
-              <span>Reset Password</span>
-            </button>
-          )}
-          {viewerIsAdmin && !isViewingSelf && (
-            <button
-              type="button"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-bold text-destructive hover:bg-destructive/20 transition-colors"
-            >
-              <Trash2 className="size-3.5" />
-              <span>{user.hasLinkedTransactions ? "Disable User" : "Delete User"}</span>
-            </button>
-          )}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-10 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-semibold text-[13px] shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[18px] font-semibold tracking-tight text-foreground truncate">
+                  {user.name}
+                </h1>
+                <StatusPill
+                  tone={user.status === "active" ? "success" : "danger"}
+                  label={user.status === "suspended" ? "Disabled" : "Active"}
+                />
+                {user.mustResetPassword && (
+                  <StatusPill tone="warning" label="Password Reset Pending" />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground mt-0.5">
+                <span className="inline-flex items-center gap-1">
+                  <Mail className="size-3" /> {user.email}
+                </span>
+                {user.phoneNumber && (
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="size-3" /> {user.phoneNumber}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 font-medium text-primary">
+                  {user.entityScopeType === "overall" ? (
+                    <Globe className="size-3" />
+                  ) : (
+                    <Building2 className="size-3" />
+                  )}
+                  {user.entityName}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {viewerCanResetPwd && (
+              <button
+                type="button"
+                onClick={openResetModal}
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:bg-muted transition-colors"
+              >
+                <KeyRound className="size-3.5 text-amber-600" />
+                <span>Reset Password</span>
+              </button>
+            )}
+            {viewerIsAdmin && !isViewingSelf && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-destructive/30 bg-destructive/5 px-3 text-[12px] font-medium text-destructive hover:bg-destructive/15 transition-colors"
+              >
+                <Trash2 className="size-3.5" />
+                <span>{user.hasLinkedTransactions ? "Disable User" : "Delete User"}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {feedback && (
-        <div
-          className={cn(
-            "flex items-center gap-2 p-3 rounded-xl border text-xs font-bold",
-            feedback.type === "success"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600"
-              : "border-destructive/30 bg-destructive/10 text-destructive"
-          )}
-        >
-          {feedback.type === "success" ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
-          <span>{feedback.text}</span>
-        </div>
-      )}
+      {/* Compact Metric Strip */}
+      <MetricStrip
+        items={[
+          {
+            label: "Entity Scope",
+            value: user.entityName,
+            subtext: user.entityScopeType === "overall" ? "Group-wide visibility" : "Entity-isolated",
+          },
+          {
+            label: "Role Profile",
+            value: user.roleProfileName || user.role || "Standard",
+            subtext: user.isAdmin ? "Administrative privileges" : "Standard access",
+          },
+          {
+            label: "Department",
+            value: user.department || "Unassigned",
+            subtext: user.jobTitle || "No title set",
+          },
+          {
+            label: "Security & Sessions",
+            value: `${user.sessions.length} Active`,
+            subtext: user.twoFactorEnabled ? "2FA Enrolled" : "2FA Not Enrolled",
+          },
+        ]}
+      />
 
       {/* Full-width 12-col layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left 8 cols: Account Profile & Entity Scope */}
-        <div className="lg:col-span-8 rounded-2xl border border-border bg-card p-6 space-y-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-black text-foreground">
-              Account Profile, Role Profile &amp; Entity Scope
-            </h2>
+        <div className="lg:col-span-8 rounded-xl border border-border bg-card p-5 space-y-5 shadow-2xs">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-border">
+            <div>
+              <h2 className="text-[13.5px] font-semibold text-foreground">
+                Account Profile &amp; Access Scope
+              </h2>
+              <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                Manage user details, entity isolation boundary, department, and role profile.
+              </p>
+            </div>
             {viewerIsAdmin && (
               <button
                 type="button"
                 disabled={savingProfile}
                 onClick={handleSaveProfile}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-primary px-3.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 shrink-0"
               >
                 <Save className="size-3.5" />
                 <span>{savingProfile ? "Saving..." : "Save Changes"}</span>
@@ -469,99 +527,97 @@ export default function UserDetailPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">Full Name</label>
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Full Name</label>
               <input
                 type="text"
                 disabled={!viewerIsAdmin}
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground disabled:opacity-60"
+                className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
             </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">Job Title</label>
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Job Title</label>
               <input
                 type="text"
                 disabled={!viewerIsAdmin}
                 value={editJobTitle}
                 onChange={(e) => setEditJobTitle(e.target.value)}
-                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground disabled:opacity-60"
+                className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
             </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">Direct Phone</label>
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Direct Phone</label>
               <input
                 type="text"
                 disabled={!viewerIsAdmin}
                 value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
-                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground disabled:opacity-60"
+                className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">Entity Access Scope</label>
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Entity Access Scope</label>
               <ModernSelect
                 value={editEntityId}
                 onChange={setEditEntityId}
                 options={entityOptions}
                 disabled={!viewerIsAdmin}
+                size="compact"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">Department</label>
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Department</label>
               <ModernSelect
                 value={editDeptId}
                 onChange={setEditDeptId}
                 options={deptOptions}
                 disabled={!viewerIsAdmin}
+                size="compact"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">System Role Profile</label>
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">System Role Profile</label>
               <ModernSelect
                 value={editRoleProfileId}
                 onChange={setEditRoleProfileId}
                 options={rpOptions}
                 disabled={!viewerIsAdmin}
+                size="compact"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-foreground block">Account Status</label>
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Account Status</label>
               <ModernSelect
                 value={editStatus}
                 onChange={setEditStatus}
                 options={statusOptions}
                 disabled={!viewerIsAdmin || isViewingSelf}
+                size="compact"
               />
             </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <label className="text-xs font-bold text-foreground block">Two-Factor Authentication</label>
-              <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-3.5 py-2 text-xs">
-                <span className="flex items-center gap-2 font-semibold">
+            <div className="space-y-1 sm:col-span-2">
+              <label className="text-[11.5px] font-medium text-foreground block">
+                Two-Factor Authentication
+              </label>
+              <div className="flex items-center justify-between h-8 rounded-lg border border-border bg-muted/25 px-3 text-[12px]">
+                <span className="flex items-center gap-2 font-medium">
                   <ShieldCheck
-                    className={cn("size-4", user.twoFactorEnabled ? "text-emerald-500" : "text-muted-foreground")}
+                    className={cn("size-3.5", user.twoFactorEnabled ? "text-emerald-600" : "text-muted-foreground")}
                   />
-                  {user.twoFactorEnabled ? "Two-Factor Authentication Active" : "Not Enrolled in 2FA"}
+                  {user.twoFactorEnabled ? "TOTP Authenticator Active" : "Not Enrolled in 2FA"}
                 </span>
                 {viewerIsAdmin && user.twoFactorEnabled && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      await fetch("/api/v1/auth/2fa/disable", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ userId: user.id }),
-                      });
-                      showToast("success", "2FA has been reset for this user.");
-                      loadAll();
-                    }}
-                    className="text-[11px] font-bold text-destructive hover:underline"
+                    onClick={handleReset2FA}
+                    className="text-[11px] font-medium text-destructive hover:underline"
                   >
                     Reset 2FA
                   </button>
@@ -572,11 +628,11 @@ export default function UserDetailPage() {
         </div>
 
         {/* Right 4 cols: Active Sessions */}
-        <div className="lg:col-span-4 rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-          <div className="flex items-center justify-between gap-2">
+        <div className="lg:col-span-4 rounded-xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
             <div>
-              <h2 className="text-sm font-black text-foreground flex items-center gap-2">
-                <Laptop className="size-4 text-primary" />
+              <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-1.5">
+                <Laptop className="size-3.5 text-primary" />
                 <span>Active Sessions ({user.sessions.length})</span>
               </h2>
               <p className="text-[11px] text-muted-foreground mt-0.5">
@@ -587,7 +643,7 @@ export default function UserDetailPage() {
               <button
                 type="button"
                 onClick={handleRevokeAllSessions}
-                className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-[11px] font-bold text-destructive hover:bg-destructive/20"
+                className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/15"
               >
                 <Ban className="size-3" />
                 <span>Revoke All</span>
@@ -596,7 +652,7 @@ export default function UserDetailPage() {
           </div>
 
           {user.sessions.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+            <div className="rounded-lg border border-dashed border-border p-6 text-center text-[12px] text-muted-foreground">
               No active sessions for this account.
             </div>
           ) : (
@@ -604,28 +660,22 @@ export default function UserDetailPage() {
               {user.sessions.map((s) => (
                 <div
                   key={s.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-border bg-background p-3 text-xs"
+                  className="flex items-start justify-between gap-2.5 rounded-lg border border-border/80 bg-muted/15 p-3 text-[12px]"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <div className="font-bold text-foreground flex items-center gap-1.5 flex-wrap">
+                    <div className="font-medium text-foreground flex items-center gap-1.5 flex-wrap">
                       <span>{s.deviceLabel || "Web Browser"}</span>
-                      {s.isCurrent && (
-                        <span className="rounded-full bg-emerald-500/15 text-emerald-600 px-2 py-0.5 text-[10px] font-bold">
-                          Current
-                        </span>
-                      )}
+                      {s.isCurrent && <StatusPill tone="success" label="Current" />}
                     </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      IP: {s.ipAddress}
-                    </div>
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-[11px] text-muted-foreground font-mono">IP: {s.ipAddress}</div>
+                    <div className="text-[10.5px] text-muted-foreground">
                       Signed in: {new Date(s.createdAt).toLocaleString()}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleRevokeSession(s.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-2 py-1 text-[10px] font-bold text-destructive hover:bg-destructive/10 shrink-0"
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[10.5px] font-medium text-destructive hover:bg-destructive/10 shrink-0"
                   >
                     <Trash2 className="size-3" />
                     <span>Revoke</span>
@@ -639,17 +689,17 @@ export default function UserDetailPage() {
 
       {/* Admin Password Reset Modal */}
       {resetModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-2.5 border-b border-border">
               <div className="flex items-center gap-2">
-                <KeyRound className="size-5 text-amber-500" />
-                <h3 className="text-base font-black text-foreground">Reset User Password</h3>
+                <KeyRound className="size-4 text-primary" />
+                <h3 className="text-[14px] font-semibold text-foreground">Reset User Password</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setResetModalOpen(false)}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
               >
                 <X className="size-4" />
               </button>
@@ -657,15 +707,15 @@ export default function UserDetailPage() {
 
             {resetResult ? (
               <div className="space-y-4">
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                  Password reset succeeded! {resetResult.revokedSessionsCount} active session(s) revoked.
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-[12px] font-medium text-emerald-700">
+                  Password reset succeeded. {resetResult.revokedSessionsCount} active session(s) revoked.
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-xs font-bold text-foreground">
-                    New Temporary Password for {user.email}
+                  <div className="text-[11.5px] font-medium text-foreground">
+                    Temporary Password for {user.email}
                   </div>
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 rounded-xl border border-border bg-muted px-3 py-2 font-mono text-sm font-bold text-foreground">
+                    <code className="flex-1 rounded-lg border border-border bg-muted px-3 py-2 font-mono text-[13px] font-semibold text-foreground">
                       {resetResult.temporaryPassword}
                     </code>
                     <button
@@ -673,45 +723,46 @@ export default function UserDetailPage() {
                       onClick={() => {
                         navigator.clipboard.writeText(resetResult.temporaryPassword);
                         setCopiedPwd(true);
+                        notify("Temporary password copied to clipboard.", "info");
                         setTimeout(() => setCopiedPwd(false), 2000);
                       }}
-                      className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
+                      className="inline-flex items-center gap-1 h-9 rounded-lg bg-primary px-3 text-[12px] font-medium text-primary-foreground"
                     >
                       {copiedPwd ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                       <span>{copiedPwd ? "Copied" : "Copy"}</span>
                     </button>
                   </div>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Share this temporary password securely with {user.name}. When they next sign in, they will be prompted to set and confirm a new password.
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Share this temporary password securely with {user.name}. They will be prompted to set a new password upon sign-in.
                 </p>
                 <button
                   type="button"
                   onClick={() => setResetModalOpen(false)}
-                  className="w-full rounded-xl bg-primary py-2 text-xs font-bold text-primary-foreground"
+                  className="w-full h-8 rounded-lg bg-primary text-[12px] font-medium text-primary-foreground"
                 >
                   Done
                 </button>
               </div>
             ) : (
               <div className="space-y-4">
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[12px] text-muted-foreground">
                   Issue a temporary password for <strong className="text-foreground">{user.name}</strong> ({user.email}).
                 </p>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">Temporary Password</label>
-                  <div className="flex items-center gap-2">
+                <div className="space-y-1">
+                  <label className="text-[11.5px] font-medium text-foreground block">Temporary Password</label>
+                  <div className="flex items-center gap-1.5">
                     <input
                       type="text"
                       value={tempPwd}
                       onChange={(e) => setTempPwd(e.target.value)}
-                      className="flex-1 rounded-xl border border-input bg-background px-3 py-2 font-mono text-xs font-bold text-foreground"
+                      className="flex-1 h-8 rounded-lg border border-input bg-background px-2.5 font-mono text-[12px] font-semibold text-foreground"
                     />
                     <button
                       type="button"
                       onClick={() => setTempPwd(genPassword())}
-                      className="rounded-xl border border-border p-2 hover:bg-muted"
+                      className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-border hover:bg-muted"
                       title="Regenerate"
                     >
                       <RefreshCw className="size-3.5" />
@@ -721,40 +772,41 @@ export default function UserDetailPage() {
                       onClick={() => {
                         navigator.clipboard.writeText(tempPwd);
                         setCopiedPwd(true);
+                        notify("Temporary password copied.", "info");
                         setTimeout(() => setCopiedPwd(false), 2000);
                       }}
-                      className="rounded-xl border border-primary/30 bg-primary/10 px-2.5 py-2 text-xs font-bold text-primary"
+                      className="h-8 px-2.5 inline-flex items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary"
+                      title="Copy"
                     >
                       {copiedPwd ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                     </button>
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2.5 text-xs font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={forceResetFlag}
-                    onChange={(e) => setForceResetFlag(e.target.checked)}
-                    className="rounded border-input"
-                  />
-                  <span>Require user to set a new password on next login</span>
-                </label>
-
-                <label className="flex items-center gap-2.5 text-xs font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={revokeSessionsFlag}
-                    onChange={(e) => setRevokeSessionsFlag(e.target.checked)}
-                    className="rounded border-input"
-                  />
-                  <span>Sign out user from all active sessions</span>
-                </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/15 px-3 py-2">
+                    <span className="text-[12px] text-foreground">Require password change on next login</span>
+                    <ToggleSwitch
+                      checked={forceResetFlag}
+                      onChange={setForceResetFlag}
+                      label="Require password change on next login"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/15 px-3 py-2">
+                    <span className="text-[12px] text-foreground">Sign out from all active sessions</span>
+                    <ToggleSwitch
+                      checked={revokeSessionsFlag}
+                      onChange={setRevokeSessionsFlag}
+                      label="Sign out from all active sessions"
+                    />
+                  </div>
+                </div>
 
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
                   <button
                     type="button"
                     onClick={() => setResetModalOpen(false)}
-                    className="rounded-xl border border-border px-4 py-2 text-xs font-bold"
+                    className="h-8 rounded-lg border border-border px-3 text-[12px] font-medium"
                   >
                     Cancel
                   </button>
@@ -762,7 +814,7 @@ export default function UserDetailPage() {
                     type="button"
                     disabled={resettingPwd}
                     onClick={handleConfirmPasswordReset}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-primary px-3.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                   >
                     <Lock className="size-3.5" />
                     <span>{resettingPwd ? "Resetting..." : "Confirm Reset"}</span>
@@ -776,43 +828,43 @@ export default function UserDetailPage() {
 
       {/* Safe Delete / Disable Account Modal */}
       {deleteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-2.5 border-b border-border">
               <div className="flex items-center gap-2 text-destructive">
-                <ShieldAlert className="size-5" />
-                <h3 className="text-base font-black">
+                <ShieldAlert className="size-4" />
+                <h3 className="text-[14px] font-semibold">
                   {user.hasLinkedTransactions ? "Disable User Account" : "Delete User Account"}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+                className="rounded-md p-1 text-muted-foreground hover:bg-muted"
               >
                 <X className="size-4" />
               </button>
             </div>
 
             {deleteError && (
-              <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-bold">
+              <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-[12px] font-medium">
                 {deleteError}
               </div>
             )}
 
             {user.hasLinkedTransactions ? (
-              <div className="space-y-3 text-xs text-muted-foreground">
+              <div className="space-y-3 text-[12px] text-muted-foreground leading-relaxed">
                 <p>
                   <strong className="text-foreground">{user.name}</strong> has linked contracts or approval history and cannot be permanently deleted for audit compliance.
                 </p>
                 <p>
-                  You can safely <strong className="text-foreground">Disable</strong> their account instead — this immediately blocks sign-in and revokes all active sessions while preserving contract history.
+                  Disabling their account immediately blocks sign-in and revokes all active sessions while preserving contract history.
                 </p>
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
                   <button
                     type="button"
                     onClick={() => setDeleteModalOpen(false)}
-                    className="rounded-xl border border-border px-4 py-2 text-xs font-bold text-foreground"
+                    className="h-8 rounded-lg border border-border px-3 text-[12px] font-medium text-foreground"
                   >
                     Cancel
                   </button>
@@ -820,7 +872,7 @@ export default function UserDetailPage() {
                     type="button"
                     disabled={deletingUser}
                     onClick={handleDisableAccount}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-destructive px-4 py-2 text-xs font-bold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-destructive px-3.5 text-[12px] font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                   >
                     <Ban className="size-3.5" />
                     <span>{deletingUser ? "Disabling..." : "Disable Account"}</span>
@@ -828,7 +880,7 @@ export default function UserDetailPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3 text-xs text-muted-foreground">
+              <div className="space-y-3 text-[12px] text-muted-foreground leading-relaxed">
                 <p>
                   No linked contract transactions were found for <strong className="text-foreground">{user.name}</strong>. You may permanently delete this user or simply disable their access.
                 </p>
@@ -836,7 +888,7 @@ export default function UserDetailPage() {
                   <button
                     type="button"
                     onClick={() => setDeleteModalOpen(false)}
-                    className="rounded-xl border border-border px-3.5 py-2 text-xs font-bold text-foreground"
+                    className="h-8 rounded-lg border border-border px-3 text-[12px] font-medium text-foreground"
                   >
                     Cancel
                   </button>
@@ -844,7 +896,7 @@ export default function UserDetailPage() {
                     type="button"
                     disabled={deletingUser}
                     onClick={handleDisableAccount}
-                    className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-bold text-amber-700 dark:text-amber-400"
+                    className="h-8 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 text-[12px] font-medium text-amber-700"
                   >
                     Disable Only
                   </button>
@@ -852,7 +904,7 @@ export default function UserDetailPage() {
                     type="button"
                     disabled={deletingUser}
                     onClick={handleDeleteUser}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-destructive px-4 py-2 text-xs font-bold text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-destructive px-3.5 text-[12px] font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
                   >
                     <Trash2 className="size-3.5" />
                     <span>{deletingUser ? "Deleting..." : "Delete Permanently"}</span>

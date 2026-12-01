@@ -37,6 +37,8 @@ import {
   MOCK_COMPANIES,
 } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { ActionDropdown, MetricStrip, StatusPill } from "@/components/ui/compact-primitives";
+import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
 import type { PocAgreement } from "@/lib/poc-store";
 import { ModernSelect } from "@/components/ui/modern-select";
 import { ContractWysiwygEditor } from "@/components/ui/contract-wysiwyg-editor";
@@ -180,9 +182,10 @@ function ContractDetailContent() {
   ]);
   const [aiThinking, setAiThinking] = React.useState(false);
 
+  const { notify } = useAppFeedback();
   const showToast = (msg: string) => {
-    setToastBanner(msg);
-    setTimeout(() => setToastBanner(null), 4000);
+    const isErr = /fail|error|could not|disabled|unable/i.test(msg);
+    notify(msg, isErr ? "error" : "success");
   };
 
   React.useEffect(() => {
@@ -707,23 +710,6 @@ function ContractDetailContent() {
 
   return (
     <div className="w-full space-y-5 pb-12 animate-in fade-in duration-300">
-      {/* Toast Notification */}
-      {toastBanner && (
-        <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
-            <span>{toastBanner}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToastBanner(null)}
-            className="text-xs underline ml-4"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       {/* In-App Delete Confirmation Warning Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
@@ -733,7 +719,7 @@ function ContractDetailContent() {
                 <AlertTriangle className="size-5" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
+                <h3 className="text-[13.5px] font-semibold text-foreground">
                   Delete Contract Permanently?
                 </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
@@ -793,31 +779,27 @@ function ContractDetailContent() {
           </div>
 
           <div className="flex items-center flex-wrap gap-2">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="text-[18px] font-semibold tracking-tight text-foreground leading-snug">
               {agreement.title}
             </h1>
 
-            <span
-              className={cn(
-                "rounded-md px-2.5 py-0.5 text-xs font-semibold capitalize",
+            <StatusPill
+              label={
                 agreement.status === "active"
-                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
-                  : "bg-muted text-foreground border border-border"
-              )}
-            >
-              {agreement.status === "active"
-                ? "Active & Adopted"
-                : agreement.status.replace("_", " ")}
-            </span>
+                  ? "Active & Adopted"
+                  : agreement.status.replace("_", " ")
+              }
+              tone={agreement.status === "active" ? "success" : "primary"}
+            />
 
-            <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-mono font-semibold text-muted-foreground border border-border">
+            <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-mono font-medium text-muted-foreground">
               {agreement.version}
             </span>
           </div>
         </div>
 
-        {/* Compact Single-Row Action Bar */}
-        <div className="flex items-center flex-wrap gap-2 shrink-0">
+        {/* Clean Minimalist Single-Row Action Bar (No Squeezed Title!) */}
+        <div className="flex items-center gap-2 shrink-0">
           <input
             ref={detailFileInputRef}
             type="file"
@@ -826,134 +808,87 @@ function ContractDetailContent() {
             className="hidden"
           />
 
-          <button
-            type="button"
-            onClick={() => detailFileInputRef.current?.click()}
-            disabled={uploadingFile}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors whitespace-nowrap"
-          >
-            <UploadCloud className="size-3.5 text-muted-foreground" />
-            <span>{uploadingFile ? "Uploading..." : "Add Document"}</span>
-          </button>
-
-          <Link
-            href={`/authoring?id=${encodeURIComponent(agreement.id)}`}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors whitespace-nowrap"
-          >
-            <Scale className="size-3.5 text-muted-foreground" />
-            <span>Authoring Studio</span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={handleToggleDownloadPermission}
-            disabled={togglingDownload}
-            title="Enable or disable downloading for this document"
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap",
-              isDownloadAllowed
-                ? "border-border bg-card text-foreground hover:bg-muted"
-                : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-            )}
-          >
-            {isDownloadAllowed ? (
-              <Unlock className="size-3.5 text-emerald-600" />
-            ) : (
-              <Lock className="size-3.5 text-amber-600" />
-            )}
-            <span>{isDownloadAllowed ? "Download: On" : "Download: Off"}</span>
-          </button>
+          <ActionDropdown
+            label="Actions"
+            items={[
+              {
+                label: uploadingFile ? "Uploading Document..." : "Add Document Version",
+                description: "Attach a new PDF or Word file to this contract",
+                icon: UploadCloud,
+                onClick: () => detailFileInputRef.current?.click(),
+              },
+              {
+                label: "Open Authoring Studio",
+                description: "Edit clauses, redlines, and full agreement text",
+                icon: Scale,
+                href: `/authoring?id=${encodeURIComponent(agreement.id)}`,
+              },
+              {
+                label: isDownloadAllowed ? "Disable Document Download" : "Enable Document Download",
+                description: isDownloadAllowed
+                  ? "Currently enabled — click to lock downloads"
+                  : "Currently restricted — click to allow downloads",
+                icon: isDownloadAllowed ? Lock : Unlock,
+                onClick: handleToggleDownloadPermission,
+              },
+              {
+                label: "Delete Contract",
+                description: "Permanently remove this agreement record",
+                icon: Trash2,
+                onClick: () => setShowDeleteModal(true),
+              },
+            ]}
+          />
 
           <button
             type="button"
             onClick={handleDownloadContractDocument}
+            disabled={!isDownloadAllowed}
             className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap",
+              "inline-flex items-center gap-1.5 h-8 rounded-lg px-3.5 text-[12px] font-medium transition-all whitespace-nowrap",
               isDownloadAllowed
-                ? "bg-foreground text-background hover:opacity-90"
+                ? "bg-primary text-primary-foreground hover:bg-primary/90 shadow-2xs"
                 : "border border-border bg-muted text-muted-foreground cursor-not-allowed"
             )}
           >
             <Download className="size-3.5" />
-            <span>Download</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowDeleteModal(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs font-semibold text-destructive hover:bg-destructive/15 transition-colors whitespace-nowrap"
-          >
-            <Trash2 className="size-3.5" />
-            <span>Delete</span>
+            <span>{isDownloadAllowed ? "Download" : "Locked"}</span>
           </button>
         </div>
       </div>
 
-      {/* =========================================================================
-          SENSITIVE FINANCIAL & COMMERCIAL TERMS KPI BANNER
-         ========================================================================= */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
-            <span>Total Valuation</span>
-            <Banknote className="size-3.5 text-muted-foreground" />
-          </div>
-          <div className="text-lg sm:text-xl font-bold text-foreground tabular-nums">
-            {maskFinancials ? (
-              <span className="font-mono text-muted-foreground">••••••••••••</span>
-            ) : agreement.value > 0 ? (
-              `${agreement.currency} ${agreement.value.toLocaleString()}`
-            ) : (
-              "Non-Monetary"
-            )}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            Payment Terms: {agreement.clausesSummary.paymentTerms}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
-            <span>Term Horizon</span>
-            <Calendar className="size-3.5 text-muted-foreground" />
-          </div>
-          <div className="text-sm font-bold text-foreground">
-            {agreement.effectiveDate} → {agreement.expirationDate}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            {agreement.autoRenew
-              ? `Auto-renews (${agreement.renewalNoticeDays}d notice required)`
-              : "Fixed-term non-renewable"}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
-            <span>Counterparty Entity</span>
-            <Building2 className="size-3.5 text-muted-foreground" />
-          </div>
-          <div className="text-sm font-bold text-foreground truncate">
-            {agreement.counterpartyName}
-          </div>
-          <div className="text-[11px] text-muted-foreground truncate">
-            Tax PIN: {agreement.counterpartyTaxPin || company.taxPin} •{" "}
-            {agreement.counterpartyCountry || company.country}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-4 shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
-            <span>Department &amp; Owner</span>
-            <ShieldCheck className="size-3.5 text-muted-foreground" />
-          </div>
-          <div className="text-sm font-bold text-foreground">
-            {agreement.assignedOwner}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            Department: {agreement.department}
-          </div>
-        </div>
-      </div>
+      {/* Compact Horizontal Summary Metric Strip */}
+      <MetricStrip
+        items={[
+          {
+            label: "Total Valuation",
+            value: maskFinancials
+              ? "••••••••"
+              : agreement.value > 0
+                ? `${agreement.currency} ${agreement.value.toLocaleString()}`
+                : "Non-Monetary",
+            subtext: `Terms: ${agreement.clausesSummary.paymentTerms}`,
+            tone: "primary",
+          },
+          {
+            label: "Term Horizon",
+            value: `${agreement.effectiveDate} → ${agreement.expirationDate}`,
+            subtext: agreement.autoRenew
+              ? `Auto-renews (${agreement.renewalNoticeDays}d notice)`
+              : "Fixed-term agreement",
+          },
+          {
+            label: "Counterparty",
+            value: agreement.counterpartyName,
+            subtext: `${agreement.counterpartyTaxPin || company.taxPin} • ${agreement.counterpartyCountry || company.country}`,
+          },
+          {
+            label: "Owner & Department",
+            value: agreement.assignedOwner,
+            subtext: agreement.department,
+          },
+        ]}
+      />
 
       {/* =========================================================================
           TAB NAVIGATION STRIP
@@ -1051,7 +986,7 @@ function ContractDetailContent() {
                           className={cn(
                             "rounded px-1.5 py-0.5 text-[10px] font-semibold",
                             isSelected
-                              ? "bg-foreground text-background"
+                              ? "bg-primary text-primary-foreground"
                               : "bg-muted text-muted-foreground"
                           )}
                         >
@@ -1113,7 +1048,7 @@ function ContractDetailContent() {
                 className={cn(
                   "w-full flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all",
                   isDownloadAllowed
-                    ? "bg-foreground text-background hover:opacity-90"
+                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
                     : "border border-border bg-muted text-muted-foreground cursor-not-allowed"
                 )}
               >
@@ -1151,7 +1086,7 @@ function ContractDetailContent() {
                           className={cn(
                             "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
                             primaryDoc?.id === doc.id
-                              ? "bg-foreground text-background"
+                              ? "bg-primary text-primary-foreground"
                               : "bg-background border border-border text-muted-foreground hover:text-foreground"
                           )}
                         >
@@ -1219,7 +1154,7 @@ function ContractDetailContent() {
             >
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+                  <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
                     <Edit3 className="size-4 text-primary" />
                     <span>Contribute &amp; Amend Contract Text</span>
                   </h2>
@@ -1457,7 +1392,7 @@ function ContractDetailContent() {
             <div className="rounded-2xl border border-border bg-card p-6 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-foreground">
+                  <h2 className="text-[13.5px] font-semibold text-foreground">
                     Active Contract Text ({agreement.version})
                   </h2>
                   <p className="text-[11px] text-muted-foreground">
@@ -1497,7 +1432,7 @@ function ContractDetailContent() {
                         className={cn(
                           "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors",
                           isSelected
-                            ? "border-foreground bg-foreground text-background"
+                            ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/40"
                         )}
                       >
@@ -1529,7 +1464,7 @@ function ContractDetailContent() {
 
             {/* Key Commercial & Legal Terms Grid */}
             <div className="rounded-2xl border border-border bg-card p-6 shadow-2xs space-y-4">
-              <h2 className="text-base font-bold text-foreground">
+              <h2 className="text-[13.5px] font-semibold text-foreground">
                 Core Legal Architecture &amp; Risk Guardrails
               </h2>
 
@@ -1598,7 +1533,7 @@ function ContractDetailContent() {
               </div>
 
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">
+                <h3 className="text-[13.5px] font-semibold text-foreground">
                   {agreement.counterpartyName}
                 </h3>
                 <p className="text-xs text-muted-foreground font-medium">
@@ -1660,7 +1595,7 @@ function ContractDetailContent() {
           <div className="rounded-2xl border border-border bg-card p-6 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-foreground">
+                <h2 className="text-[13.5px] font-semibold text-foreground">
                   Sensitive Commercial Financial Terms &amp; Payment Milestones
                 </h2>
                 <p className="text-xs text-muted-foreground font-medium">
@@ -1727,7 +1662,7 @@ function ContractDetailContent() {
           <div className="rounded-2xl border border-border bg-card p-6 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-foreground">
+                <h2 className="text-[13.5px] font-semibold text-foreground">
                   Clauses Breakdown &amp; Playbook Deviations
                 </h2>
                 <p className="text-xs text-muted-foreground font-medium">
@@ -1786,7 +1721,7 @@ function ContractDetailContent() {
           <div className="rounded-2xl border border-border bg-card p-6 shadow-2xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
               <div>
-                <h2 className="text-base font-bold text-foreground">
+                <h2 className="text-[13.5px] font-semibold text-foreground">
                   5-Stage Corporate Approval, Multi-Party E-Signatures &amp; HOD Adoption
                 </h2>
                 <p className="text-xs text-muted-foreground">
@@ -1805,7 +1740,7 @@ function ContractDetailContent() {
                     type="button"
                     onClick={() => handleApproveContract("hod_adopt")}
                     disabled={approving}
-                    className="rounded-lg bg-foreground px-4 py-1.5 text-xs font-bold text-background hover:opacity-90"
+                    className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
                   >
                     Fast-Track: Adopt &amp; Make Active
                   </button>
@@ -1900,7 +1835,7 @@ function ContractDetailContent() {
                                       notes: "HOD approved commercial & technical scope; forwarded to Legal Review.",
                                     })
                                   }
-                                  className="rounded-lg bg-foreground px-3 py-1.5 text-[11px] font-bold text-background hover:opacity-90"
+                                  className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
                                 >
                                   HOD: Approve → Legal Review
                                 </button>
@@ -1935,7 +1870,7 @@ function ContractDetailContent() {
                                       notes: "Company Legal Counsel verified clauses; dispatched for E-Signatures.",
                                     })
                                   }
-                                  className="rounded-lg bg-foreground px-3 py-1.5 text-[11px] font-bold text-background hover:opacity-90"
+                                  className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
                                 >
                                   Legal: Verify → Send to Signatures
                                 </button>
@@ -1948,7 +1883,7 @@ function ContractDetailContent() {
                               type="button"
                               disabled={approving}
                               onClick={() => handleApproveContract("hod_adopt", step.id)}
-                              className="rounded-lg bg-foreground px-3.5 py-1.5 text-[11px] font-bold text-background hover:opacity-90"
+                              className="rounded-lg bg-primary px-3.5 py-1.5 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
                             >
                               HOD: Adopt Signed Contract &amp; Make Active
                             </button>
@@ -1976,7 +1911,7 @@ function ContractDetailContent() {
                               className={cn(
                                 "rounded-md px-2.5 py-1 text-[11px] font-semibold border transition-colors",
                                 (step.signingMode || "sequential") === "sequential"
-                                  ? "border-foreground bg-foreground text-background"
+                                  ? "border-primary bg-primary text-primary-foreground"
                                   : "border-border bg-card text-foreground hover:bg-muted"
                               )}
                             >
@@ -1993,7 +1928,7 @@ function ContractDetailContent() {
                               className={cn(
                                 "rounded-md px-2.5 py-1 text-[11px] font-semibold border transition-colors",
                                 step.signingMode === "random"
-                                  ? "border-foreground bg-foreground text-background"
+                                  ? "border-primary bg-primary text-primary-foreground"
                                   : "border-border bg-card text-foreground hover:bg-muted"
                               )}
                             >
@@ -2001,19 +1936,18 @@ function ContractDetailContent() {
                             </button>
                           </div>
 
-                          <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-foreground cursor-pointer">
-                            <input
-                              type="checkbox"
+                          <div className="inline-flex items-center gap-2 text-[11px] font-medium text-foreground">
+                            <ToggleSwitch
                               checked={Boolean(step.requireDirectorSignature)}
-                              onChange={(e) =>
+                              onChange={(val) =>
                                 handleApproveContract("configure_signatures", step.id, {
-                                  requireDirectorSignature: e.target.checked,
+                                  requireDirectorSignature: val,
                                 })
                               }
-                              className="size-3.5 rounded"
+                              label="Require Board Director Signature"
                             />
                             <span>Require Board Director Signature (High-Level Document)</span>
-                          </label>
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">

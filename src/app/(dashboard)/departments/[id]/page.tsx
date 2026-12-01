@@ -9,19 +9,12 @@ import {
   Users2,
   FileText,
   ShieldCheck,
-  ShieldAlert,
   Lock,
-  Unlock,
   Key,
   MapPin,
-  Mail,
   Banknote,
   Layers,
-  Sparkles,
   GitFork,
-  CheckCircle2,
-  AlertTriangle,
-  Edit3,
   Plus,
   Trash2,
   ExternalLink,
@@ -29,23 +22,20 @@ import {
   Check,
   X,
   History,
-  Fingerprint,
   ChevronRight,
   UserPlus,
   Shield,
-  Eye,
-  Settings,
-  Briefcase,
-  Calendar,
   Hash,
 } from "lucide-react";
-import {
-  MOCK_DEPARTMENTS,
-  Department,
-  DepartmentTeam,
-  Agreement,
-} from "@/lib/mock-data";
+import type { DepartmentTeam, Agreement } from "@/lib/mock-data";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import {
+  ActionDropdown,
+  MetricStrip,
+  StatusPill,
+  UnderlineTabs,
+} from "@/components/ui/compact-primitives";
+import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
 import { cn } from "@/lib/utils";
 
 const CROSS_SHARING_OPTIONS: SelectOption[] = [
@@ -64,7 +54,7 @@ const CROSS_SHARING_OPTIONS: SelectOption[] = [
   {
     value: "restricted",
     label: "Isolated / Air-Gapped Vault",
-    description: "Invisible to non-cleared personnel. Requires explicit clearance token from Head of Unit.",
+    description: "Invisible to non-cleared personnel. Requires explicit clearance from Head of Unit.",
     badge: "Isolated",
   },
 ];
@@ -75,133 +65,106 @@ interface AuditLogEntry {
   action: string;
   target: string;
   timestamp: string;
-  ipAddress: string;
-  status: "success" | "warning" | "restricted";
+  status: "success" | "warning";
 }
 
 export default function DepartmentDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const deptId = params?.id as string;
+  const { notify, confirm } = useAppFeedback();
+  const deptId = String(params?.id || "");
 
-  const initialDept = React.useMemo(() => {
-    const found = MOCK_DEPARTMENTS.find(
-      (d) => d.id === deptId || d.code.toLowerCase() === deptId?.toLowerCase()
-    );
-    return found || MOCK_DEPARTMENTS[0];
-  }, [deptId]);
-
-  const [dept, setDept] = React.useState<any>({
-    ...initialDept,
-    namingSeriesPrefix: "MKT-LGL-{YYYY}-{SEQ}",
-    nextContractNumber: "MKT-LGL-2026-001",
-    currency: "KES",
-  });
+  const [loading, setLoading] = React.useState(true);
+  const [dept, setDept] = React.useState<any>(null);
   const [dbContracts, setDbContracts] = React.useState<Agreement[]>([]);
   const [dbMembers, setDbMembers] = React.useState<any[]>([]);
   const [allDbUsers, setAllDbUsers] = React.useState<any[]>([]);
   const [assignUserId, setAssignUserId] = React.useState("");
-  const [showDeleteDeptModal, setShowDeleteDeptModal] = React.useState(false);
+  const [savingPolicy, setSavingPolicy] = React.useState(false);
 
   const [activeTab, setActiveTab] = React.useState<
     "access" | "teams" | "personnel" | "contracts" | "hierarchy"
   >("access");
 
-  // State for Access Management & Governance Tab
-  const [editDeptName, setEditDeptName] = React.useState(initialDept.name);
-  const [editDeptCode, setEditDeptCode] = React.useState(initialDept.code);
-  const [editNamingSeries, setEditNamingSeries] = React.useState("MKT-LGL-{YYYY}-{SEQ}");
-  const [clearanceLevel, setClearanceLevel] = React.useState<"standard" | "restricted">(
-    initialDept.clearanceLevel || "standard"
-  );
-  const [crossDeptSharing, setCrossDeptSharing] = React.useState<"full" | "read_only" | "restricted">(
-    initialDept.crossDeptSharing || "full"
-  );
-  const [spendingLimitUSD, setSpendingLimitUSD] = React.useState<string>(
-    String(initialDept.spendingLimitUSD || 45000000)
-  );
+  // Policy & Identity Form State
+  const [editDeptName, setEditDeptName] = React.useState("");
+  const [editDeptCode, setEditDeptCode] = React.useState("");
+  const [editNamingSeries, setEditNamingSeries] = React.useState("MKT-DPT-{YYYY}-{SEQ}");
+  const [clearanceLevel, setClearanceLevel] = React.useState<"standard" | "restricted">("standard");
+  const [crossDeptSharing, setCrossDeptSharing] = React.useState<"full" | "read_only" | "restricted">("full");
+  const [spendingLimitUSD, setSpendingLimitUSD] = React.useState<string>("45000000");
   const [require2FA, setRequire2FA] = React.useState(true);
   const [enableAIOCR, setEnableAIOCR] = React.useState(true);
   const [allowIntercompanyTransfer, setAllowIntercompanyTransfer] = React.useState(true);
-  const [saveSuccess, setSaveSuccess] = React.useState(false);
 
   // Sub-teams state
-  const [teams, setTeams] = React.useState<DepartmentTeam[]>(initialDept.teams || []);
+  const [teams, setTeams] = React.useState<DepartmentTeam[]>([]);
   const [showAddTeamModal, setShowAddTeamModal] = React.useState(false);
   const [newTeamName, setNewTeamName] = React.useState("");
   const [newTeamLead, setNewTeamLead] = React.useState("");
   const [newTeamCount, setNewTeamCount] = React.useState("3");
 
-  // Personnel filter state
+  // Search filters
   const [personnelSearch, setPersonnelSearch] = React.useState("");
-
-  // Scoped contracts filter state
   const [contractsSearch, setContractsSearch] = React.useState("");
 
-  const loadDepartmentFromDb = React.useCallback(async () => {
-    try {
-      const res = await fetch(`/api/v1/departments/${encodeURIComponent(deptId)}`);
-      const json = await res.json();
-      if (json?.success && json.data) {
-        const d = json.data;
-        setDept({
-          ...initialDept,
-          ...d,
-          clearanceLevel: d.isRestricted ? "restricted" : "standard",
-          crossDeptSharing: d.isRestricted ? "restricted" : "full",
-          spendingLimitUSD: Number(d.annualBudgetAllocation || 45000000),
-        });
-        setEditDeptName(d.name);
-        setEditDeptCode(d.code);
-        setEditNamingSeries(d.namingSeriesPrefix || `MKT-${d.shortPrefix || "DPT"}-{YYYY}-{SEQ}`);
-        setClearanceLevel(d.isRestricted ? "restricted" : "standard");
-        setSpendingLimitUSD(String(d.annualBudgetAllocation || 45000000));
-        if (Array.isArray(d.teams)) {
-          setTeams(d.teams);
-        }
-        if (Array.isArray(json.contracts)) {
-          setDbContracts(json.contracts);
-        }
-        if (Array.isArray(json.members)) {
-          setDbMembers(json.members);
-        }
-        if (Array.isArray(json.allUsers)) {
-          setAllDbUsers(json.allUsers);
-        }
-      }
-    } catch {
-      // Ignore
-    }
-  }, [deptId, initialDept]);
-
-  React.useEffect(() => {
-    loadDepartmentFromDb();
-  }, [loadDepartmentFromDb]);
-
-  // Audit Log State
+  // Activity Log
   const [auditLogs, setAuditLogs] = React.useState<AuditLogEntry[]>([
     {
       id: "log-1",
-      actor: "Amina Al-Mansoor",
-      action: "Department Synchronized",
-      target: "PostgreSQL department profile and naming series verified",
+      actor: "System Governance",
+      action: "Department Profile Synchronized",
+      target: "Naming series, vault rules, and delegation ceiling verified",
       timestamp: "Today",
-      ipAddress: "197.232.88.14 (Corporate HQ)",
       status: "success",
     },
   ]);
 
-  // Filtered members for this department from PostgreSQL
+  const loadDepartment = React.useCallback(async () => {
+    try {
+      const res = await fetch(`/api/v1/departments/${encodeURIComponent(deptId)}`, { cache: "no-store" });
+      const json = await res.json();
+      if (json?.success && json.data) {
+        const d = json.data;
+        setDept({
+          ...d,
+          clearanceLevel: d.isRestricted ? "restricted" : "standard",
+          crossDeptSharing: d.isRestricted ? "restricted" : "full",
+          spendingLimitUSD: Number(d.annualBudgetAllocation || 45000000),
+          currency: d.currency || "KES",
+        });
+        setEditDeptName(d.name || "");
+        setEditDeptCode(d.code || "");
+        setEditNamingSeries(d.namingSeriesPrefix || `MKT-${d.shortPrefix || "DPT"}-{YYYY}-{SEQ}`);
+        setClearanceLevel(d.isRestricted ? "restricted" : "standard");
+        setCrossDeptSharing(d.isRestricted ? "restricted" : "full");
+        setSpendingLimitUSD(String(d.annualBudgetAllocation || 45000000));
+        if (Array.isArray(d.teams)) setTeams(d.teams);
+        if (Array.isArray(json.contracts)) setDbContracts(json.contracts);
+        if (Array.isArray(json.members)) setDbMembers(json.members);
+        if (Array.isArray(json.allUsers)) setAllDbUsers(json.allUsers);
+      }
+    } catch {
+      notify("Unable to load department record.", "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [deptId, notify]);
+
+  React.useEffect(() => {
+    if (deptId) loadDepartment();
+  }, [deptId, loadDepartment]);
+
   const displayMembers = React.useMemo(() => {
     const source = dbMembers.length > 0 ? dbMembers : allDbUsers;
     return source
       .filter((user) => {
         if (!personnelSearch) return true;
-        const query = personnelSearch.toLowerCase();
+        const q = personnelSearch.toLowerCase();
         return (
-          String(user.name || "").toLowerCase().includes(query) ||
-          String(user.email || "").toLowerCase().includes(query) ||
-          String(user.jobTitle || "").toLowerCase().includes(query)
+          String(user.name || "").toLowerCase().includes(q) ||
+          String(user.email || "").toLowerCase().includes(q) ||
+          String(user.jobTitle || "").toLowerCase().includes(q)
         );
       })
       .map((u) => ({
@@ -213,23 +176,24 @@ export default function DepartmentDetailPage() {
       }));
   }, [dbMembers, allDbUsers, personnelSearch, dbContracts]);
 
-  // Contracts scoped to this department from PostgreSQL
   const departmentContracts = React.useMemo(() => {
     return dbContracts.filter((agr) => {
       if (!contractsSearch) return true;
-      const query = contractsSearch.toLowerCase();
+      const q = contractsSearch.toLowerCase();
       return (
-        agr.title.toLowerCase().includes(query) ||
-        agr.contractNumber.toLowerCase().includes(query) ||
-        agr.counterpartyName.toLowerCase().includes(query)
+        agr.title.toLowerCase().includes(q) ||
+        agr.contractNumber.toLowerCase().includes(q) ||
+        agr.counterpartyName.toLowerCase().includes(q)
       );
     });
   }, [dbContracts, contractsSearch]);
 
   const handleSaveAccessPolicy = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!dept) return;
+    setSavingPolicy(true);
     try {
-      await fetch(`/api/v1/departments/${encodeURIComponent(dept.id)}`, {
+      const res = await fetch(`/api/v1/departments/${encodeURIComponent(dept.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -240,45 +204,44 @@ export default function DepartmentDetailPage() {
           isRestricted: clearanceLevel === "restricted",
         }),
       });
-      await loadDepartmentFromDb();
+      if (!res.ok) {
+        notify("Failed to save department policy changes.", "error");
+        return;
+      }
+      await loadDepartment();
+      notify("Department profile, naming series, and vault policies saved.", "success");
+      setAuditLogs((prev) => [
+        {
+          id: `log-${Date.now()}`,
+          actor: "Administrator",
+          action: "Profile & Naming Series Updated",
+          target: `Code: ${editDeptCode} · Series: ${editNamingSeries} · Vault: ${clearanceLevel}`,
+          timestamp: "Just now",
+          status: clearanceLevel === "restricted" ? "warning" : "success",
+        },
+        ...prev,
+      ]);
     } catch {
-      // Ignore
+      notify("Network error saving department settings.", "error");
+    } finally {
+      setSavingPolicy(false);
     }
-
-    setSaveSuccess(true);
-    const newLog: AuditLogEntry = {
-      id: `log-${Date.now()}`,
-      actor: "Current Administrator",
-      action: "Department Profile & Naming Series Updated in PostgreSQL",
-      target: `Code: ${editDeptCode} • Series: ${editNamingSeries} • Mode: ${clearanceLevel.toUpperCase()}`,
-      timestamp: "Just now",
-      ipAddress: "197.232.88.14 (Corporate HQ)",
-      status: clearanceLevel === "restricted" ? "warning" : "success",
-    };
-    setAuditLogs([newLog, ...auditLogs]);
-
-    setTimeout(() => {
-      setSaveSuccess(false);
-    }, 3000);
   };
 
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTeamName.trim()) return;
-
+    if (!newTeamName.trim() || !dept) return;
     try {
       await fetch(`/api/v1/departments/${encodeURIComponent(dept.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          newTeamName: newTeamName.trim(),
-        }),
+        body: JSON.stringify({ newTeamName: newTeamName.trim() }),
       });
-      await loadDepartmentFromDb();
+      await loadDepartment();
+      notify(`Sub-team "${newTeamName.trim()}" added.`, "success");
     } catch {
-      // Ignore
+      notify("Could not create sub-team.", "error");
     }
-
     setShowAddTeamModal(false);
     setNewTeamName("");
     setNewTeamLead("");
@@ -286,779 +249,635 @@ export default function DepartmentDetailPage() {
   };
 
   const handleAssignMemberToDept = async () => {
-    if (!assignUserId) return;
+    if (!assignUserId || !dept) return;
     try {
       await fetch(`/api/v1/departments/${encodeURIComponent(dept.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          addUserId: assignUserId,
-        }),
+        body: JSON.stringify({ addUserId: assignUserId }),
       });
       setAssignUserId("");
-      await loadDepartmentFromDb();
+      await loadDepartment();
+      notify("Team member assigned to this department.", "success");
     } catch {
-      // Ignore
+      notify("Could not assign member.", "error");
     }
   };
 
   const handleDeleteDepartment = async () => {
+    if (!dept) return;
+    const ok = await confirm({
+      title: `Delete "${dept.name}"?`,
+      description: `This removes ${dept.name} (${dept.code}) from active departments. Existing contracts retain their historical reference codes.`,
+      confirmLabel: "Delete Department",
+      variant: "danger",
+    });
+    if (!ok) return;
     try {
-      await fetch(`/api/v1/departments/${encodeURIComponent(dept.id)}`, {
+      const res = await fetch(`/api/v1/departments/${encodeURIComponent(dept.id)}`, {
         method: "DELETE",
       });
-      router.push("/departments");
+      if (res.ok) {
+        notify(`Department "${dept.name}" removed.`, "success");
+        router.push("/departments");
+      } else {
+        notify("Could not delete department.", "error");
+      }
     } catch {
-      setShowDeleteDeptModal(false);
+      notify("Network error deleting department.", "error");
     }
   };
 
-  const handleDeleteTeam = (id: string) => {
-    setTeams(teams.filter((t) => t.id !== id));
+  const handleDeleteTeam = async (tm: DepartmentTeam) => {
+    const ok = await confirm({
+      title: `Remove sub-team "${tm.name}"?`,
+      description: "This sub-team will be removed from this department's routing list.",
+      confirmLabel: "Remove Team",
+      variant: "danger",
+    });
+    if (!ok) return;
+    setTeams((prev) => prev.filter((t) => t.id !== tm.id));
+    notify(`Removed sub-team "${tm.name}".`, "info");
   };
 
-  return (
-    <div className="w-full space-y-5 pb-16 animate-in fade-in duration-300">
-      {/* Breadcrumb Navigation */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
-        <Link href="/departments" className="hover:text-foreground transition-colors flex items-center gap-1.5">
-          <Building2 className="w-3.5 h-3.5 text-primary" />
-          <span>Departments & Org Units</span>
+  if (loading) {
+    return (
+      <div className="w-full space-y-4 pb-12 animate-pulse">
+        <div className="h-5 w-44 rounded bg-muted" />
+        <div className="h-16 w-full rounded-xl bg-card border border-border" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-20 rounded-xl bg-card border border-border" />
+          ))}
+        </div>
+        <div className="h-72 rounded-xl bg-card border border-border" />
+      </div>
+    );
+  }
+
+  if (!dept) {
+    return (
+      <div className="w-full py-16 text-center space-y-3">
+        <p className="text-[13px] font-semibold text-foreground">Department not found.</p>
+        <Link href="/departments" className="text-xs font-medium text-primary hover:underline">
+          ← Back to Departments
         </Link>
-        <span>/</span>
-        <span className="text-foreground font-semibold">{dept.name}</span>
-      </nav>
+      </div>
+    );
+  }
 
-      {/* Top Dossier Header Card */}
-      <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-border/60">
-          {/* Identity & Badges */}
-          <div className="flex items-start gap-4">
-            <Link
-              href="/departments"
-              className="mt-1 p-2 rounded-lg border border-border/80 hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
-              title="Return to Directory"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
+  const headInitials = String(dept.headAvatar || dept.headName || "DH")
+    .split(" ")
+    .map((n: string) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
-            <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold text-xl flex-shrink-0">
-              {dept.code.substring(0, 3)}
+  return (
+    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-200">
+      {/* Compact Breadcrumb + Header */}
+      <div className="space-y-3">
+        <nav className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+          <Link href="/departments" className="inline-flex items-center gap-1 hover:text-foreground transition-colors">
+            <ArrowLeft className="size-3.5" />
+            <span>Departments</span>
+          </Link>
+          <span>/</span>
+          <span className="font-medium text-foreground">{dept.name}</span>
+        </nav>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold text-[13px] shrink-0">
+              {String(dept.code || "DPT").slice(0, 3)}
             </div>
-
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground">{dept.name}</h1>
-                <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-muted text-foreground border border-border/80 font-bold">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[18px] font-semibold tracking-tight text-foreground truncate">
+                  {dept.name}
+                </h1>
+                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-muted text-foreground border border-border">
                   {dept.code}
                 </span>
-
-                {dept.clearanceLevel === "restricted" ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                    <Lock className="w-3 h-3 text-amber-500" />
-                    Level 4 Confidential Vault
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
-                    <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                    Standard Collaborative
+                <StatusPill
+                  tone={dept.clearanceLevel === "restricted" ? "warning" : "success"}
+                  label={dept.clearanceLevel === "restricted" ? "Level 4 Vault" : "Standard"}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground mt-0.5">
+                {dept.subsidiaryName && (
+                  <span className="inline-flex items-center gap-1">
+                    <Building2 className="size-3 text-primary" />
+                    {dept.subsidiaryName}
                   </span>
                 )}
-
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border/60">
-                  <GitFork className="w-3 h-3 text-primary" />
-                  {dept.crossDeptSharing === "full"
-                    ? "Full Sharing"
-                    : dept.crossDeptSharing === "read_only"
-                      ? "Read-Only Scoped"
-                      : "Air-Gapped Vault"}
-                </span>
-              </div>
-
-              <p className="text-sm text-muted-foreground max-w-3xl leading-relaxed">{dept.description}</p>
-
-              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
-                <span className="flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-primary" />
-                  <span>{dept.subsidiaryName}</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-primary" />
-                  <span>{dept.location}</span>
-                </span>
-                {dept.parentName && (
-                  <span className="flex items-center gap-1.5">
-                    <GitFork className="w-3.5 h-3.5 text-primary" />
-                    <span>Reports to: <strong className="text-foreground">{dept.parentName}</strong></span>
+                {dept.location && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="size-3 text-muted-foreground" />
+                    {dept.location}
+                  </span>
+                )}
+                {dept.headName && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>·</span>
+                    <span>Head:</span>
+                    {dept.headId ? (
+                      <Link
+                        href={`/users/${dept.headId}`}
+                        className="font-medium text-primary hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>{dept.headName}</span>
+                        <ExternalLink className="size-2.5" />
+                      </Link>
+                    ) : (
+                      <span className="font-medium text-foreground">{dept.headName}</span>
+                    )}
                   </span>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Action CTAs */}
-          <div className="flex items-center gap-2 self-end md:self-auto flex-shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <ActionDropdown
+              label="Actions"
+              items={[
+                {
+                  label: "New Department",
+                  icon: Plus,
+                  href: "/departments/new",
+                },
+                {
+                  label: "Add Sub-Team",
+                  icon: Layers,
+                  onClick: () => {
+                    setActiveTab("teams");
+                    setShowAddTeamModal(true);
+                  },
+                },
+                {
+                  label: "Invite Member",
+                  icon: UserPlus,
+                  href: "/users/new",
+                },
+                {
+                  label: "Delete Department",
+                  icon: Trash2,
+                  danger: true,
+                  onClick: handleDeleteDepartment,
+                },
+              ]}
+            />
             <Link
-              href="/departments/new"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border/80 text-xs font-semibold hover:bg-muted/80 transition-colors"
+              href="/contracts/new"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors shadow-2xs"
             >
-              <Plus className="w-3.5 h-3.5 text-primary" />
-              <span>New Department</span>
+              <Plus className="size-3.5" />
+              <span>New Agreement</span>
             </Link>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("access")}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-all shadow-sm"
-            >
-              <Key className="w-3.5 h-3.5" />
-              <span>Edit Profile &amp; Series</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowDeleteDeptModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-destructive/30 bg-destructive/5 text-destructive text-xs font-semibold hover:bg-destructive/15 transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
-            </button>
           </div>
-        </div>
-
-        {/* Delete Department Confirmation Modal */}
-        {showDeleteDeptModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-            <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="size-10 rounded-xl bg-destructive/10 border border-destructive/20 flex items-center justify-center text-destructive shrink-0">
-                  <AlertTriangle className="size-5" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-base font-bold text-foreground">
-                    Delete Department?
-                  </h3>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Are you sure you want to remove{" "}
-                    <strong className="text-foreground">{dept.name}</strong> ({dept.code}) from active departments?
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteDeptModal(false)}
-                  className="rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeleteDepartment}
-                  className="rounded-lg bg-destructive px-4 py-2 text-xs font-bold text-white hover:opacity-90"
-                >
-                  Confirm Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 4 Stat Highlights */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl border border-border/80 bg-muted/20 space-y-1">
-            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Users2 className="w-3.5 h-3.5 text-primary" />
-              Department Headcount
-            </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-foreground">{displayMembers.length}</span>
-              <span className="text-xs text-muted-foreground">allocated members</span>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-border/80 bg-muted/20 space-y-1">
-            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Hash className="w-3.5 h-3.5 text-primary" />
-              Document Naming Series
-            </span>
-            <div className="flex flex-col">
-              <span className="text-sm font-mono font-bold text-foreground truncate">
-                {dept.namingSeriesPrefix || "MKT-DPT-{YYYY}-{SEQ}"}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                Next Ref: <strong className="text-foreground font-mono">{dept.nextContractNumber || "MKT-2026-001"}</strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-border/80 bg-muted/20 space-y-1">
-            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <FileText className="w-3.5 h-3.5 text-primary" />
-              Governed Agreements
-            </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-foreground">{departmentContracts.length}</span>
-              <span className="text-xs text-muted-foreground">in PostgreSQL</span>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-border/80 bg-muted/20 space-y-1">
-            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <Banknote className="w-3.5 h-3.5 text-primary" />
-              Delegation of Authority (DoA)
-            </span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-xl font-bold text-foreground">
-                {dept.currency || "KES"} {(Number(dept.spendingLimitUSD || 45000000) / 1000000).toFixed(1)}M
-              </span>
-              <span className="text-xs text-muted-foreground">approval ceiling</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Department Head Spotlight Card */}
-        <div className="p-4 rounded-xl border border-primary/20 bg-primary/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary text-primary-foreground font-bold flex items-center justify-center text-sm">
-              {dept.headAvatar}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-primary">Department Head</span>
-                <span className="text-xs text-muted-foreground">•</span>
-                <span className="text-xs text-muted-foreground">{dept.headTitle}</span>
-              </div>
-              <h3 className="text-sm font-bold text-foreground">{dept.headName}</h3>
-              <p className="text-xs text-muted-foreground">{dept.headEmail}</p>
-            </div>
-          </div>
-
-          <Link
-            href={`/users/${dept.headId || ""}`}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary/80 transition-colors self-start sm:self-auto"
-          >
-            <span>View Full User Profile</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Link>
         </div>
       </div>
 
-      {/* Interactive Tabs Header */}
-      <div className="border-b border-border/80">
-        <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto pb-px">
-          <button
-            onClick={() => setActiveTab("access")}
-            className={cn(
-              "px-4 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap",
-              activeTab === "access"
-                ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Key className="w-3.5 h-3.5" />
-            <span>Profile, Naming Series &amp; Vault</span>
-          </button>
+      {/* Compact Metric Strip */}
+      <MetricStrip
+        items={[
+          {
+            label: "Headcount",
+            value: String(displayMembers.length),
+            subtext: `${teams.length} sub-team${teams.length === 1 ? "" : "s"}`,
+          },
+          {
+            label: "Naming Series",
+            value: dept.namingSeriesPrefix || "MKT-DPT-{YYYY}-{SEQ}",
+            subtext: `Next: ${dept.nextContractNumber || "Auto"}`,
+          },
+          {
+            label: "Governed Agreements",
+            value: String(departmentContracts.length),
+            subtext: "Scoped to unit",
+          },
+          {
+            label: "DoA Approval Ceiling",
+            value: `${dept.currency || "KES"} ${(Number(dept.spendingLimitUSD || 45000000) / 1000000).toFixed(1)}M`,
+            subtext: dept.headName ? `Lead: ${dept.headName}` : "Unit ceiling",
+          },
+        ]}
+      />
 
-          <button
-            onClick={() => setActiveTab("teams")}
-            className={cn(
-              "px-4 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap",
-              activeTab === "teams"
-                ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Functional Sub-Teams ({teams.length})</span>
-          </button>
+      {/* Underline Navigation Tabs */}
+      <UnderlineTabs
+        value={activeTab}
+        onChange={(v) => setActiveTab(v as typeof activeTab)}
+        tabs={[
+          { id: "access", label: "Profile & Vault Policy" },
+          { id: "teams", label: "Sub-Teams", count: teams.length },
+          { id: "personnel", label: "Personnel", count: displayMembers.length },
+          { id: "contracts", label: "Contracts", count: departmentContracts.length },
+          { id: "hierarchy", label: "Hierarchy" },
+        ]}
+      />
 
-          <button
-            onClick={() => setActiveTab("personnel")}
-            className={cn(
-              "px-4 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap",
-              activeTab === "personnel"
-                ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Users2 className="w-3.5 h-3.5" />
-            <span>Personnel Roster ({displayMembers.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("contracts")}
-            className={cn(
-              "px-4 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap",
-              activeTab === "contracts"
-                ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Scoped Contracts ({departmentContracts.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("hierarchy")}
-            className={cn(
-              "px-4 py-2.5 text-xs font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap",
-              activeTab === "hierarchy"
-                ? "border-primary text-primary bg-primary/5 rounded-t-lg"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <GitFork className="w-3.5 h-3.5" />
-            <span>Organization Hierarchy</span>
-          </button>
-        </div>
-      </div>
-
-      {/* TAB CONTENT 1: ACCESS MANAGEMENT & GOVERNANCE */}
+      {/* TAB 1: PROFILE, NAMING SERIES & VAULT POLICY */}
       {activeTab === "access" && (
-        <div className="space-y-6">
-          {saveSuccess && (
-            <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-sm flex items-center gap-3 animate-in fade-in duration-200">
-              <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-emerald-500" />
-              <span className="font-semibold">
-                Department profile, Contract Naming Series, and Vault policies saved to PostgreSQL!
-              </span>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <form
+            onSubmit={handleSaveAccessPolicy}
+            className="lg:col-span-8 rounded-xl border border-border bg-card p-5 space-y-5 shadow-2xs"
+          >
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-border">
+              <div>
+                <h2 className="text-[13.5px] font-semibold text-foreground">
+                  Identity, Naming Series &amp; Vault Controls
+                </h2>
+                <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                  Configure department code, automated contract numbering format, and approval thresholds.
+                </p>
+              </div>
+              <button
+                type="submit"
+                disabled={savingPolicy}
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 shrink-0"
+              >
+                <Check className="size-3.5" />
+                <span>{savingPolicy ? "Saving..." : "Save Changes"}</span>
+              </button>
             </div>
-          )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left 7 cols: Interactive Access Policy Controls */}
-            <div className="lg:col-span-7 space-y-6">
-              <form onSubmit={handleSaveAccessPolicy} className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-6">
-                <div>
-                  <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                    <Key className="w-4 h-4 text-primary" />
-                    Department Identity, Document Naming Series &amp; Vault Matrix
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Update department name, cost center code, automatic contract reference naming series, and approval spending thresholds in PostgreSQL.
-                  </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="sm:col-span-2 space-y-1">
+                <label className="text-[11.5px] font-medium text-foreground">Department Name</label>
+                <input
+                  type="text"
+                  value={editDeptName}
+                  onChange={(e) => setEditDeptName(e.target.value)}
+                  className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-medium text-foreground">Unit Code</label>
+                <input
+                  type="text"
+                  value={editDeptCode}
+                  onChange={(e) => setEditDeptCode(e.target.value.toUpperCase())}
+                  className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] font-mono uppercase text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11.5px] font-medium text-foreground inline-flex items-center gap-1">
+                    <Hash className="size-3 text-muted-foreground" />
+                    <span>Contract Naming Series</span>
+                  </label>
+                  <span className="font-mono text-[10.5px] text-muted-foreground">
+                    Next: <strong className="text-foreground">{dept.nextContractNumber || "Auto"}</strong>
+                  </span>
                 </div>
+                <input
+                  type="text"
+                  value={editNamingSeries}
+                  onChange={(e) => setEditNamingSeries(e.target.value.toUpperCase())}
+                  placeholder="MKT-LGL-{YYYY}-{SEQ}"
+                  className="w-full h-8 rounded-lg border border-input bg-background px-2.5 font-mono text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
 
-                {/* Department Name, Code & Document Naming Series */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="font-semibold text-foreground">Department Name</label>
-                    <input
-                      type="text"
-                      value={editDeptName}
-                      onChange={(e) => setEditDeptName(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-foreground">Department Code</label>
-                    <input
-                      type="text"
-                      value={editDeptCode}
-                      onChange={(e) => setEditDeptCode(e.target.value.toUpperCase())}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-mono uppercase text-foreground"
-                    />
-                  </div>
-                </div>
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-medium text-foreground inline-flex items-center gap-1">
+                  <Banknote className="size-3 text-muted-foreground" />
+                  <span>DoA Approval Ceiling ({dept.currency || "KES"})</span>
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="50000"
+                  value={spendingLimitUSD}
+                  onChange={(e) => setSpendingLimitUSD(e.target.value)}
+                  className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] font-medium tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+            </div>
 
-                <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <label className="font-semibold text-foreground flex items-center gap-1.5">
-                      <Hash className="w-3.5 h-3.5" />
-                      <span>Contract Document Naming Series (Used on /contracts/new)</span>
-                    </label>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      Next Contract Ref: <strong className="text-foreground">{dept.nextContractNumber}</strong>
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    value={editNamingSeries}
-                    onChange={(e) => setEditNamingSeries(e.target.value.toUpperCase())}
-                    placeholder="e.g. MKT-ICT-{YYYY}-{SEQ}"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground"
-                  />
-                </div>
-
-                {/* Clearance Level Switch */}
-                <div className="space-y-3">
-                  <label className="text-xs font-semibold text-foreground">Clearance Vault Security Mode</label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div
-                      onClick={() => setClearanceLevel("standard")}
+            {/* Clearance Mode */}
+            <div className="space-y-2">
+              <label className="text-[11.5px] font-medium text-foreground block">
+                Clearance Vault Mode
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {[
+                  {
+                    id: "standard" as const,
+                    title: "Standard Collaborative",
+                    desc: "Authorized users can discover and co-author contracts across units.",
+                    icon: <ShieldCheck className="size-3.5 text-primary" />,
+                  },
+                  {
+                    id: "restricted" as const,
+                    title: "Level 4 Confidential Vault",
+                    desc: "Air-gapped access restricted to explicitly cleared personnel.",
+                    icon: <Lock className="size-3.5 text-amber-600" />,
+                  },
+                ].map((opt) => {
+                  const selected = clearanceLevel === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setClearanceLevel(opt.id)}
                       className={cn(
-                        "p-4 rounded-xl border cursor-pointer transition-all space-y-2",
-                        clearanceLevel === "standard"
-                          ? "border-primary bg-primary/5 ring-1 ring-primary"
-                          : "border-border/80 hover:bg-muted/30"
+                        "p-3 rounded-lg border text-left transition-all flex items-start gap-2.5",
+                        selected
+                          ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
+                          : "border-border bg-background hover:bg-muted/30"
                       )}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                          <ShieldCheck className="w-4 h-4" />
-                        </div>
-                        {clearanceLevel === "standard" && (
-                          <span className="w-2 h-2 rounded-full bg-primary" />
-                        )}
-                      </div>
-                      <h4 className="text-xs font-bold text-foreground">Standard Collaborative</h4>
-                      <p className="text-[11px] text-muted-foreground leading-relaxed">
-                        Authorized enterprise users can discover contracts and collaborate seamlessly across departments.
-                      </p>
-                    </div>
-
-                    <div
-                      onClick={() => setClearanceLevel("restricted")}
-                      className={cn(
-                        "p-4 rounded-xl border cursor-pointer transition-all space-y-2",
-                        clearanceLevel === "restricted"
-                          ? "border-amber-500 bg-amber-500/10 ring-1 ring-amber-500"
-                          : "border-border/80 hover:bg-muted/30"
-                      )}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                          <Lock className="w-4 h-4" />
-                        </div>
-                        {clearanceLevel === "restricted" && (
-                          <span className="w-2 h-2 rounded-full bg-amber-500" />
-                        )}
-                      </div>
-                      <h4 className="text-xs font-bold text-amber-700 dark:text-amber-400">Level 4 Confidential Vault</h4>
-                      <p className="text-[11px] text-muted-foreground leading-relaxed">
-                        Air-gapped security vault. Requires cryptographic authorization key. Essential for HR &amp; M&amp;A deals.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Cross-Departmental Visibility Rule */}
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-foreground">
-                    Cross-Departmental Collaboration Scope
-                  </label>
-                  <ModernSelect
-                    options={CROSS_SHARING_OPTIONS}
-                    value={crossDeptSharing}
-                    onChange={(val) => setCrossDeptSharing(val as "full" | "read_only" | "restricted")}
-                    placeholder="Select sharing mode..."
-                  />
-                </div>
-
-                {/* Delegation of Authority Spending Ceiling */}
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-                    <span>Delegation of Authority (DoA) Financial Threshold</span>
-                    <span className="text-[10px] text-muted-foreground">{dept.currency || "KES"} Authorization</span>
-                  </label>
-                  <div className="relative">
-                    <Banknote className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
-                    <input
-                      type="number"
-                      min="0"
-                      step="50000"
-                      value={spendingLimitUSD}
-                      onChange={(e) => setSpendingLimitUSD(e.target.value)}
-                      className="w-full pl-9 pr-3.5 py-2 rounded-lg border border-border/80 bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all"
-                    />
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Contracts with value up to <strong>{dept.currency || "KES"} {Number(spendingLimitUSD).toLocaleString()}</strong> can be approved directly by {dept.headName} without board escalation.
-                  </p>
-                </div>
-
-                {/* Granular Permission Enforcements (Switches) */}
-                <div className="space-y-3 pt-3 border-t border-border/60">
-                  <h4 className="text-xs font-bold text-foreground">Enforced Security &amp; Contracting Safeguards</h4>
-
-                  {[
-                    {
-                      checked: require2FA,
-                      onToggle: () => setRequire2FA((v) => !v),
-                      title: "Require Step-Up 2FA / Biometric Signatures",
-                      desc: "Enforce TOTP verification prior to signing binding e-signatures for this department.",
-                    },
-                    {
-                      checked: allowIntercompanyTransfer,
-                      onToggle: () => setAllowIntercompanyTransfer((v) => !v),
-                      title: "Allow Intercompany Entity Re-assignment",
-                      desc: "Enable this department to assign obligations across regional subsidiary entities.",
-                    },
-                    {
-                      checked: enableAIOCR,
-                      onToggle: () => setEnableAIOCR((v) => !v),
-                      title: "AI-Powered Automated Ingestion & Clause Extraction",
-                      desc: "Automatically analyze third-party vendor paper against internal playbook clauses.",
-                    },
-                  ].map((sw) => (
-                    <div
-                      key={sw.title}
-                      onClick={sw.onToggle}
-                      className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border/60 bg-muted/20 hover:bg-muted/40 cursor-pointer transition-colors"
-                    >
-                      <div className="space-y-0.5">
-                        <span className="text-xs font-semibold text-foreground block">
-                          {sw.title}
-                        </span>
-                        <p className="text-[11px] text-muted-foreground">
-                          {sw.desc}
+                      <div className="mt-0.5 shrink-0">{opt.icon}</div>
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-semibold text-foreground">{opt.title}</div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
+                          {opt.desc}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={sw.checked}
-                        className={cn(
-                          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
-                          sw.checked ? "bg-foreground" : "bg-muted-foreground/30"
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "inline-block size-3.5 transform rounded-full bg-background transition-transform",
-                            sw.checked ? "translate-x-4" : "translate-x-1"
-                          )}
-                        />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-foreground text-background text-xs font-bold hover:opacity-90 transition-all shadow-sm"
-                  >
-                    <Check className="w-4 h-4" />
-                    <span>Save Department Profile &amp; Series</span>
-                  </button>
-                </div>
-              </form>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Right 5 cols: Audit Trail & Clearance Security Status */}
-            <div className="lg:col-span-5 space-y-6">
-              {/* Vault Security Summary Card */}
-              <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border/60">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                    <Shield className="w-3.5 h-3.5 text-primary" />
-                    Security Clearance Status
-                  </h3>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-muted text-foreground">
-                    ACTIVE
-                  </span>
-                </div>
+            {/* Cross-Departmental Scope */}
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">
+                Cross-Departmental Collaboration Scope
+              </label>
+              <ModernSelect
+                options={CROSS_SHARING_OPTIONS}
+                value={crossDeptSharing}
+                onChange={(val) => setCrossDeptSharing(val as "full" | "read_only" | "restricted")}
+                placeholder="Select sharing mode..."
+              />
+            </div>
 
-                <div className="p-4 rounded-xl border border-border/60 bg-muted/30 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">Clearance Vault</span>
-                    <span className="text-xs font-bold text-foreground capitalize">
-                      {clearanceLevel === "restricted" ? "Level 4 Vault" : "Standard"}
-                    </span>
+            {/* Safeguards Switches */}
+            <div className="space-y-2 pt-3 border-t border-border">
+              <h3 className="text-[12px] font-semibold text-foreground">
+                Security &amp; Contracting Safeguards
+              </h3>
+              {[
+                {
+                  checked: require2FA,
+                  onChange: setRequire2FA,
+                  title: "Require Step-Up 2FA for Signatures",
+                  desc: "Verify authenticator code before signing binding envelopes.",
+                },
+                {
+                  checked: allowIntercompanyTransfer,
+                  onChange: setAllowIntercompanyTransfer,
+                  title: "Allow Intercompany Entity Re-assignment",
+                  desc: "Permit assigning obligations across regional subsidiary entities.",
+                },
+                {
+                  checked: enableAIOCR,
+                  onChange: setEnableAIOCR,
+                  title: "Automated Clause Extraction & Review",
+                  desc: "Analyze incoming third-party agreements against playbook clauses.",
+                },
+              ].map((sw) => (
+                <div
+                  key={sw.title}
+                  className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-border/80 bg-muted/15"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-medium text-foreground">{sw.title}</div>
+                    <p className="text-[11px] text-muted-foreground">{sw.desc}</p>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">Cross-Dept Discovery</span>
-                    <span className="text-xs font-bold text-foreground capitalize">
-                      {crossDeptSharing}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">DoA Approval Ceiling</span>
-                    <span className="text-xs font-bold text-foreground">
-                      ${Number(spendingLimitUSD).toLocaleString()} USD
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">Mandatory 2FA Signatures</span>
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                      {require2FA ? "Enforced" : "Disabled"}
-                    </span>
-                  </div>
+                  <ToggleSwitch checked={sw.checked} onChange={sw.onChange} label={sw.title} />
                 </div>
+              ))}
+            </div>
+          </form>
 
-                <div className="text-[11px] text-muted-foreground leading-relaxed">
-                  Security policies are cryptographically signed. Any changes to delegation spending ceilings will automatically generate a compliance alert sent to Group Internal Audit.
-                </div>
+          {/* Right Column: Unit Lead & Governance Summary */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="rounded-xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between pb-2.5 border-b border-border">
+                <h3 className="text-[12px] font-semibold text-foreground flex items-center gap-1.5">
+                  <Shield className="size-3.5 text-primary" />
+                  <span>Unit Governance</span>
+                </h3>
+                <StatusPill tone="success" label="Active" />
               </div>
 
-              {/* Department Audit Log */}
-              <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border/60">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                    <History className="w-3.5 h-3.5 text-primary" />
-                    Access Governance Audit Trail
-                  </h3>
-                  <span className="text-[10px] text-muted-foreground">{auditLogs.length} events</span>
-                </div>
-
-                <div className="space-y-3">
-                  {auditLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="p-3 rounded-xl border border-border/60 bg-muted/20 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-foreground">{log.action}</span>
-                        <span className="text-[10px] text-muted-foreground">{log.timestamp}</span>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">{log.target}</p>
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-1 border-t border-border/40">
-                        <span>By {log.actor}</span>
-                        <span className="font-mono">{log.ipAddress}</span>
+              {dept.headName && (
+                <div className="flex items-center justify-between gap-2.5 p-2.5 rounded-lg bg-muted/25 border border-border/60">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="size-8 rounded-full bg-primary/10 text-primary font-semibold text-[11px] flex items-center justify-center shrink-0">
+                      {headInitials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-semibold text-foreground truncate">{dept.headName}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {dept.headTitle || "Department Head"}
                       </div>
                     </div>
-                  ))}
+                  </div>
+                  {dept.headId && (
+                    <Link
+                      href={`/users/${dept.headId}`}
+                      className="text-[11px] font-medium text-primary hover:underline shrink-0"
+                    >
+                      Profile
+                    </Link>
+                  )}
                 </div>
+              )}
+
+              <dl className="space-y-2 text-[12px]">
+                <div className="flex items-center justify-between py-1 border-b border-border/50">
+                  <dt className="text-muted-foreground">Clearance Mode</dt>
+                  <dd className="font-medium text-foreground">
+                    {clearanceLevel === "restricted" ? "Level 4 Vault" : "Standard"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-1 border-b border-border/50">
+                  <dt className="text-muted-foreground">Discovery Scope</dt>
+                  <dd className="font-medium text-foreground capitalize">
+                    {crossDeptSharing.replace("_", " ")}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-1 border-b border-border/50">
+                  <dt className="text-muted-foreground">Approval Ceiling</dt>
+                  <dd className="font-medium font-mono text-foreground">
+                    {dept.currency || "KES"} {Number(spendingLimitUSD || 0).toLocaleString()}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <dt className="text-muted-foreground">Step-Up 2FA</dt>
+                  <dd className={cn("font-medium", require2FA ? "text-emerald-600" : "text-muted-foreground")}>
+                    {require2FA ? "Enforced" : "Optional"}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between pb-2.5 border-b border-border">
+                <h3 className="text-[12px] font-semibold text-foreground flex items-center gap-1.5">
+                  <History className="size-3.5 text-primary" />
+                  <span>Recent Activity</span>
+                </h3>
+                <span className="text-[11px] text-muted-foreground">{auditLogs.length}</span>
+              </div>
+              <div className="space-y-2">
+                {auditLogs.map((log) => (
+                  <div key={log.id} className="p-2.5 rounded-lg border border-border/60 bg-muted/15 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-medium text-foreground">{log.action}</span>
+                      <span className="text-[10.5px] text-muted-foreground shrink-0">{log.timestamp}</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-snug">{log.target}</p>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB CONTENT 2: FUNCTIONAL SUB-TEAMS ('teams' table) */}
+      {/* TAB 2: FUNCTIONAL SUB-TEAMS */}
       {activeTab === "teams" && (
-        <div className="space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border/80 bg-card">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Layers className="w-4 h-4 text-primary" />
-                Functional Sub-Teams & Desks
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Each functional team partitions contract authoring, sourcing workflows, and approval routing (maps directly to Drizzle <code className="text-xs font-mono text-primary">teams</code> schema).
+              <h2 className="text-[13.5px] font-semibold text-foreground">Functional Sub-Teams</h2>
+              <p className="text-[11.5px] text-muted-foreground">
+                Partition authoring desks, procurement squads, and approval queues within {dept.name}.
               </p>
             </div>
-
             <button
+              type="button"
               onClick={() => setShowAddTeamModal(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-all shadow-sm self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Functional Team</span>
+              <Plus className="size-3.5" />
+              <span>Add Sub-Team</span>
             </button>
           </div>
 
-          {/* Sub-Teams Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {teams.map((tm) => (
-              <div
-                key={tm.id}
-                className="rounded-xl border border-border/80 bg-card p-5 shadow-sm space-y-4 hover:border-primary/40 transition-all"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-                      <Layers className="w-4 h-4" />
+          {teams.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center space-y-2">
+              <p className="text-[12.5px] font-medium text-foreground">No functional sub-teams configured yet</p>
+              <p className="text-[11.5px] text-muted-foreground">
+                Create a sub-team to route contracts to specialized desks inside this department.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {teams.map((tm) => (
+                <div
+                  key={tm.id}
+                  className="rounded-xl border border-border bg-card p-4 space-y-3 hover:border-primary/40 transition-colors shadow-2xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <Layers className="size-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-[13px] font-semibold text-foreground truncate">{tm.name}</h3>
+                        <span className="text-[11px] text-muted-foreground">
+                          Lead: {tm.leadName || dept.headName || "Unassigned"}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground">{tm.name}</h4>
-                      <span className="text-[10px] font-mono text-muted-foreground">ID: {tm.id}</span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTeam(tm)}
+                      className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                      title="Remove sub-team"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </div>
-
-                  <button
-                    onClick={() => handleDeleteTeam(tm.id)}
-                    className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                    title="Remove team"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-border/60 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Team Lead:</span>
-                    <span className="font-semibold text-foreground">{tm.leadName}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Assigned Personnel:</span>
-                    <span className="font-semibold text-foreground">{tm.memberCount} members</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Parent Department:</span>
-                    <span className="font-semibold text-primary">{dept.name}</span>
+                  <div className="pt-2.5 border-t border-border/60 flex items-center justify-between text-[11.5px]">
+                    <span className="text-muted-foreground">{tm.memberCount || 0} allocated staff</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("personnel")}
+                      className="inline-flex items-center gap-0.5 text-primary font-medium hover:underline"
+                    >
+                      <span>Roster</span>
+                      <ChevronRight className="size-3" />
+                    </button>
                   </div>
                 </div>
+              ))}
+            </div>
+          )}
 
-                <div className="pt-2 flex items-center justify-between text-xs">
-                  <span className="text-[10px] text-muted-foreground">Active Workflows</span>
-                  <button
-                    onClick={() => setActiveTab("personnel")}
-                    className="text-primary hover:underline text-xs font-semibold flex items-center gap-1"
-                  >
-                    <span>View Roster</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Modal / Dialog for adding a team */}
           {showAddTeamModal && (
-            <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4 animate-in zoom-in-95 duration-200">
-                <div className="flex items-center justify-between border-b border-border/60 pb-3">
-                  <h3 className="text-base font-bold text-foreground">Add Functional Sub-Team</h3>
+            <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+              <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between pb-2.5 border-b border-border">
+                  <h3 className="text-[14px] font-semibold text-foreground">Add Functional Sub-Team</h3>
                   <button
+                    type="button"
                     onClick={() => setShowAddTeamModal(false)}
-                    className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+                    className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="size-4" />
                   </button>
                 </div>
-
-                <form onSubmit={handleCreateTeam} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Sub-Team Name *</label>
+                <form onSubmit={handleCreateTeam} className="space-y-3.5">
+                  <div className="space-y-1">
+                    <label className="text-[11.5px] font-medium text-foreground">Sub-Team Name *</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Sourcing & Requisitions Unit"
                       value={newTeamName}
                       onChange={(e) => setNewTeamName(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-border/80 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full h-8 px-2.5 text-[12px] rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                     />
                   </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Team Lead Name</label>
-                    <input
-                      type="text"
-                      placeholder={`Default: ${dept.headName}`}
-                      value={newTeamLead}
-                      onChange={(e) => setNewTeamLead(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-border/80 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11.5px] font-medium text-foreground">Team Lead</label>
+                      <input
+                        type="text"
+                        placeholder={dept.headName || "Lead name"}
+                        value={newTeamLead}
+                        onChange={(e) => setNewTeamLead(e.target.value)}
+                        className="w-full h-8 px-2.5 text-[12px] rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11.5px] font-medium text-foreground">Member Count</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={newTeamCount}
+                        onChange={(e) => setNewTeamCount(e.target.value)}
+                        className="w-full h-8 px-2.5 text-[12px] rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      />
+                    </div>
                   </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-foreground">Initial Member Allocation</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={newTeamCount}
-                      onChange={(e) => setNewTeamCount(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-border/80 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-end gap-2">
+                  <div className="pt-2 flex items-center justify-end gap-2 border-t border-border">
                     <button
                       type="button"
                       onClick={() => setShowAddTeamModal(false)}
-                      className="px-3 py-1.5 text-xs font-medium border border-border rounded-lg hover:bg-muted"
+                      className="h-8 px-3 rounded-lg border border-border text-[12px] font-medium text-foreground hover:bg-muted"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={!newTeamName.trim()}
-                      className="px-4 py-1.5 text-xs font-semibold bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50"
+                      className="h-8 px-3.5 rounded-lg bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 disabled:opacity-50"
                     >
-                      Create Team
+                      Create Sub-Team
                     </button>
                   </div>
                 </form>
@@ -1068,35 +887,25 @@ export default function DepartmentDetailPage() {
         </div>
       )}
 
-      {/* TAB CONTENT 3: PERSONNEL ROSTER */}
+      {/* TAB 3: PERSONNEL ROSTER */}
       {activeTab === "personnel" && (
-        <div className="space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-xl border border-border/80 bg-card">
-            <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Users2 className="w-4 h-4 text-primary" />
-                Department Personnel Roster
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Staff members assigned to this department in PostgreSQL with roles, 2FA status, and direct profile links.
-              </p>
+        <div className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative">
+              <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search personnel..."
+                value={personnelSearch}
+                onChange={(e) => setPersonnelSearch(e.target.value)}
+                className="h-8 pl-8 pr-3 text-[12px] rounded-lg border border-input bg-card focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary w-56"
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-muted-foreground" />
-                <input
-                  type="text"
-                  placeholder="Filter personnel..."
-                  value={personnelSearch}
-                  onChange={(e) => setPersonnelSearch(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border/80 bg-background focus:outline-none focus:ring-1 focus:ring-primary w-44 sm:w-52"
-                />
-              </div>
-
               {allDbUsers.length > 0 && (
                 <div className="flex items-center gap-1.5">
-                  <div className="w-48">
+                  <div className="w-52">
                     <ModernSelect
                       value={assignUserId}
                       onChange={setAssignUserId}
@@ -1105,7 +914,7 @@ export default function DepartmentDetailPage() {
                         label: u.name,
                         description: u.jobTitle,
                       }))}
-                      placeholder="Select user to assign..."
+                      placeholder="Assign existing user..."
                       size="compact"
                     />
                   </div>
@@ -1113,54 +922,49 @@ export default function DepartmentDetailPage() {
                     type="button"
                     disabled={!assignUserId}
                     onClick={handleAssignMemberToDept}
-                    className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40"
+                    className="h-8 rounded-lg border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:bg-muted disabled:opacity-40"
                   >
                     Assign
                   </button>
                 </div>
               )}
-
               <Link
                 href="/users/new"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-all shadow-sm"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors"
               >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Invite Member</span>
+                <UserPlus className="size-3.5" />
+                <span>Add Member</span>
               </Link>
             </div>
           </div>
 
-          {/* Personnel Table */}
-          <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-sm">
+          <div className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-[12px]">
                 <thead>
-                  <tr className="border-b border-border/80 bg-muted/40 font-semibold text-muted-foreground">
-                    <th className="py-3 px-4">Member Name</th>
-                    <th className="py-3 px-4">Job Title & Profile</th>
-                    <th className="py-3 px-4">2FA Security</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Active Contracts</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                  <tr className="border-b border-border bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th className="py-2.5 px-4">Member</th>
+                    <th className="py-2.5 px-4">Title &amp; Role</th>
+                    <th className="py-2.5 px-4">2FA</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4">Contracts</th>
+                    <th className="py-2.5 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {displayMembers.map((member) => (
-                    <tr key={member.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="py-3 px-4">
-                        <Link
-                          href={`/users/${member.id}`}
-                          className="flex items-center gap-3 group"
-                        >
-                          <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-xs group-hover:scale-105 transition-transform">
-                            {member.name.substring(0, 2).toUpperCase()}
+                    <tr key={member.id} className="hover:bg-muted/25 transition-colors">
+                      <td className="py-2.5 px-4">
+                        <Link href={`/users/${member.id}`} className="flex items-center gap-2.5 group">
+                          <div className="size-7 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center text-[11px] shrink-0">
+                            {String(member.name || "U").slice(0, 2).toUpperCase()}
                           </div>
-                          <div>
-                            <div className="font-semibold text-foreground group-hover:text-primary transition-colors flex items-center gap-1.5">
-                              <span>{member.name}</span>
+                          <div className="min-w-0">
+                            <div className="font-medium text-foreground group-hover:text-primary transition-colors flex items-center gap-1.5">
+                              <span className="truncate">{member.name}</span>
                               {member.id === dept.headId && (
-                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-primary/10 text-primary">
-                                  HEAD
+                                <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                                  Head
                                 </span>
                               )}
                             </div>
@@ -1168,44 +972,40 @@ export default function DepartmentDetailPage() {
                           </div>
                         </Link>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="text-foreground font-medium">{member.jobTitle}</div>
-                        <span className="text-[10px] text-muted-foreground">{member.roleProfile}</span>
+                      <td className="py-2.5 px-4">
+                        <div className="text-foreground font-medium">{member.jobTitle || "—"}</div>
+                        <span className="text-[11px] text-muted-foreground">{member.roleProfile}</span>
                       </td>
-                      <td className="py-3 px-4">
-                        {member.twoFactorEnabled ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
-                            <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                            2FA Verified
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                            <AlertTriangle className="w-3 h-3 text-amber-500" />
-                            Password Only
-                          </span>
-                        )}
+                      <td className="py-2.5 px-4">
+                        <StatusPill
+                          tone={member.twoFactorEnabled ? "success" : "warning"}
+                          label={member.twoFactorEnabled ? "2FA Active" : "Password Only"}
+                        />
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Active
-                        </span>
+                      <td className="py-2.5 px-4">
+                        <StatusPill tone="success" label="Active" />
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="font-semibold text-foreground">{member.assignedContractsCount}</span>
-                        <span className="text-muted-foreground text-[10px] ml-1">contracts</span>
+                      <td className="py-2.5 px-4 tabular-nums font-medium text-foreground">
+                        {member.assignedContractsCount}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-2.5 px-4 text-right">
                         <Link
                           href={`/users/${member.id}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/80 hover:bg-muted font-medium text-foreground text-[11px] transition-colors"
+                          className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary hover:underline"
                         >
-                          <span>Manage User</span>
-                          <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                          <span>Manage</span>
+                          <ChevronRight className="size-3" />
                         </Link>
                       </td>
                     </tr>
                   ))}
+                  {displayMembers.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-muted-foreground">
+                        No personnel match your filter.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1213,124 +1013,93 @@ export default function DepartmentDetailPage() {
         </div>
       )}
 
-      {/* TAB CONTENT 4: SCOPED CONTRACTS PORTFOLIO */}
+      {/* TAB 4: SCOPED CONTRACTS */}
       {activeTab === "contracts" && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-border/80 bg-card">
-            <div>
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <FileText className="w-4 h-4 text-primary" />
-                Scoped Agreement Portfolio
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Contracts authored, reviewed, or governed under this department’s operational jurisdiction.
-              </p>
+        <div className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative">
+              <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search department contracts..."
+                value={contractsSearch}
+                onChange={(e) => setContractsSearch(e.target.value)}
+                className="h-8 pl-8 pr-3 text-[12px] rounded-lg border border-input bg-card focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary w-64"
+              />
             </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-muted-foreground" />
-                <input
-                  type="text"
-                  placeholder="Filter contracts..."
-                  value={contractsSearch}
-                  onChange={(e) => setContractsSearch(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border/80 bg-background focus:outline-none focus:ring-1 focus:ring-primary w-48 sm:w-64"
-                />
-              </div>
-
-              <Link
-                href="/contracts/new"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-all shadow-sm"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New Agreement</span>
-              </Link>
-            </div>
+            <Link
+              href="/contracts/new"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors"
+            >
+              <Plus className="size-3.5" />
+              <span>New Agreement</span>
+            </Link>
           </div>
 
-          {/* Contracts Table */}
-          <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-sm">
+          <div className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-[12px]">
                 <thead>
-                  <tr className="border-b border-border/80 bg-muted/40 font-semibold text-muted-foreground">
-                    <th className="py-3 px-4">Contract Number & Title</th>
-                    <th className="py-3 px-4">Counterparty</th>
-                    <th className="py-3 px-4">Contract Value</th>
-                    <th className="py-3 px-4">Expiration</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Risk Level</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                  <tr className="border-b border-border bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th className="py-2.5 px-4">Agreement</th>
+                    <th className="py-2.5 px-4">Counterparty</th>
+                    <th className="py-2.5 px-4">Value</th>
+                    <th className="py-2.5 px-4">Expiration</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {departmentContracts.map((agr) => (
-                    <tr key={agr.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="py-3 px-4">
-                        <Link
-                          href={`/contracts/${agr.id}`}
-                          className="group block space-y-0.5"
-                        >
-                          <div className="font-mono text-[10px] text-muted-foreground font-semibold">
-                            {agr.contractNumber}
-                          </div>
-                          <div className="font-semibold text-foreground group-hover:text-primary transition-colors truncate max-w-xs">
+                    <tr key={agr.id} className="hover:bg-muted/25 transition-colors">
+                      <td className="py-2.5 px-4">
+                        <Link href={`/contracts/${agr.id}`} className="group block">
+                          <div className="font-mono text-[10.5px] text-muted-foreground">{agr.contractNumber}</div>
+                          <div className="font-medium text-foreground group-hover:text-primary transition-colors truncate max-w-xs">
                             {agr.title}
                           </div>
                         </Link>
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="font-medium text-foreground">{agr.counterpartyName}</span>
-                        <div className="text-[10px] text-muted-foreground">{agr.contractType}</div>
+                      <td className="py-2.5 px-4">
+                        <div className="text-foreground">{agr.counterpartyName}</div>
+                        <div className="text-[10.5px] text-muted-foreground">{agr.contractType}</div>
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="font-mono font-bold text-foreground">
-                          {agr.currency} {(agr.value / 1000000).toFixed(1)}M
-                        </span>
+                      <td className="py-2.5 px-4 font-mono font-medium tabular-nums text-foreground">
+                        {agr.currency} {(Number(agr.value || 0) / 1000000).toFixed(1)}M
                       </td>
-                      <td className="py-3 px-4 text-muted-foreground">
-                        {agr.expirationDate}
+                      <td className="py-2.5 px-4 text-muted-foreground tabular-nums">
+                        {agr.expirationDate || "—"}
                       </td>
-                      <td className="py-3 px-4">
-                        <span className={cn(
-                          "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize",
-                          agr.status === "active"
-                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                            : agr.status === "pending_signature"
-                              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                              : "bg-muted text-muted-foreground"
-                        )}>
-                          <span className={cn(
-                            "w-1.5 h-1.5 rounded-full",
-                            agr.status === "active" ? "bg-emerald-500" : "bg-amber-500"
-                          )} />
-                          {agr.status.replace("_", " ")}
-                        </span>
+                      <td className="py-2.5 px-4">
+                        <StatusPill
+                          tone={
+                            agr.status === "active"
+                              ? "success"
+                              : agr.status === "pending_signature"
+                              ? "warning"
+                              : "neutral"
+                          }
+                          label={String(agr.status || "draft").replace(/_/g, " ")}
+                        />
                       </td>
-                      <td className="py-3 px-4">
-                        <span className={cn(
-                          "text-[10px] font-semibold px-2 py-0.5 rounded-md uppercase",
-                          agr.riskLevel === "low"
-                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                            : agr.riskLevel === "medium"
-                              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                              : "bg-destructive/10 text-destructive"
-                        )}>
-                          {agr.riskLevel} Risk
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-2.5 px-4 text-right">
                         <Link
                           href={`/contracts/${agr.id}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/80 hover:bg-muted font-medium text-foreground text-[11px] transition-colors"
+                          className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary hover:underline"
                         >
-                          <span>Open Dossier</span>
-                          <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                          <span>Open</span>
+                          <ChevronRight className="size-3" />
                         </Link>
                       </td>
                     </tr>
                   ))}
+                  {departmentContracts.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-muted-foreground">
+                        No agreements assigned to this department yet.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1338,94 +1107,82 @@ export default function DepartmentDetailPage() {
         </div>
       )}
 
-      {/* TAB CONTENT 5: ORGANIZATION HIERARCHY */}
+      {/* TAB 5: ORGANIZATION HIERARCHY */}
       {activeTab === "hierarchy" && (
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-6">
-            <div>
-              <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                <GitFork className="w-4 h-4 text-primary" />
-                Organizational Tree Position
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Structural placement across corporate holding entities and reporting lines (Drizzle <code className="text-xs font-mono text-primary">departments.parentId</code> hierarchy).
+        <div className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-2xs">
+          <div>
+            <h2 className="text-[13.5px] font-semibold text-foreground">Organizational Tree Position</h2>
+            <p className="text-[11.5px] text-muted-foreground mt-0.5">
+              Reporting structure from operating subsidiary down to functional sub-teams.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-xl border border-border/70 bg-muted/15 space-y-3">
+            <div className="p-3 rounded-lg border border-border bg-card max-w-md">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                Operating Subsidiary
+              </span>
+              <div className="flex items-center gap-2 mt-1">
+                <Building2 className="size-4 text-primary" />
+                <span className="text-[13px] font-semibold text-foreground">
+                  {dept.subsidiaryName || "Group Holding"}
+                </span>
+              </div>
+            </div>
+
+            <div className="w-px h-5 bg-border ml-5" />
+
+            {dept.parentName && (
+              <>
+                <div className="p-3 rounded-lg border border-border bg-card max-w-md">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                    Parent Division
+                  </span>
+                  <div className="flex items-center gap-2 mt-1">
+                    <Layers className="size-4 text-primary" />
+                    <span className="text-[13px] font-semibold text-foreground">{dept.parentName}</span>
+                  </div>
+                </div>
+                <div className="w-px h-5 bg-border ml-5" />
+              </>
+            )}
+
+            <div className="p-3.5 rounded-lg border border-primary bg-primary/[0.04] max-w-md">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-primary block">
+                Current Department
+              </span>
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <span className="text-[13px] font-semibold text-foreground">{dept.name}</span>
+                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-card border border-border">
+                  {dept.code}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1">
+                Head: {dept.headName || "Unassigned"} {dept.location ? `· ${dept.location}` : ""}
               </p>
             </div>
 
-            {/* Visual Tree Visualization */}
-            <div className="p-6 rounded-xl border border-border/60 bg-muted/20 space-y-4">
-              {/* Level 1: Operating Subsidiary */}
-              <div className="p-3.5 rounded-xl border border-border/80 bg-background max-w-md shadow-sm">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Operating Subsidiary
-                </span>
-                <div className="flex items-center gap-2 mt-1">
-                  <Building2 className="w-4 h-4 text-primary" />
-                  <span className="text-sm font-bold text-foreground">{dept.subsidiaryName}</span>
-                </div>
-              </div>
-
-              {/* Connecting vertical line */}
-              <div className="w-0.5 h-6 bg-border ml-6" />
-
-              {/* Level 2: Parent Department (if any) */}
-              {dept.parentName ? (
-                <>
-                  <div className="p-3.5 rounded-xl border border-border/80 bg-background max-w-md shadow-sm">
-                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                      Executive Parent Division
-                    </span>
-                    <div className="flex items-center gap-2 mt-1">
-                      <Layers className="w-4 h-4 text-primary" />
-                      <span className="text-sm font-bold text-foreground">{dept.parentName}</span>
-                    </div>
-                  </div>
-                  <div className="w-0.5 h-6 bg-border ml-6" />
-                </>
-              ) : null}
-
-              {/* Level 3: Current Department (Active Focus) */}
-              <div className="p-4 rounded-xl border-2 border-primary bg-primary/5 max-w-md shadow-sm">
-                <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">
-                  Current Business Unit (In Focus)
-                </span>
-                <div className="flex items-center justify-between gap-2 mt-1">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-primary text-primary-foreground font-bold text-xs flex items-center justify-center">
-                      {dept.code.substring(0, 2)}
-                    </div>
-                    <span className="text-sm font-bold text-foreground">{dept.name}</span>
-                  </div>
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-background border">
-                    {dept.code}
+            {teams.length > 0 && (
+              <>
+                <div className="w-px h-5 bg-border ml-5" />
+                <div className="pl-5 space-y-1.5 max-w-lg">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                    Sub-Teams ({teams.length})
                   </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {teams.map((tm) => (
+                      <div
+                        key={tm.id}
+                        className="px-3 py-2 rounded-lg border border-border bg-card text-[12px] flex items-center justify-between"
+                      >
+                        <span className="font-medium text-foreground truncate">{tm.name}</span>
+                        <span className="text-[11px] text-muted-foreground">{tm.memberCount || 0} staff</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-2">
-                  Head: {dept.headName} • {dept.location}
-                </p>
-              </div>
-
-              {/* Connecting line to child teams */}
-              <div className="w-0.5 h-6 bg-border ml-6" />
-
-              {/* Level 4: Child Sub-Teams */}
-              <div className="pl-6 space-y-2 max-w-lg">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-                  Child Functional Units ({teams.length})
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {teams.map((tm) => (
-                    <div
-                      key={tm.id}
-                      className="p-2.5 rounded-lg border border-border/80 bg-background text-xs flex items-center justify-between"
-                    >
-                      <span className="font-semibold text-foreground truncate">{tm.name}</span>
-                      <span className="text-[10px] text-muted-foreground">{tm.memberCount} staff</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+              </>
+            )}
           </div>
         </div>
       )}

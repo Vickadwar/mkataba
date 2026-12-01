@@ -82,9 +82,11 @@ export function ModernSelect({
       openUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
     }
 
-    const width = Math.max(rect.width, 190);
+    const hasLongLabel = options.some((o) => o.label.length > 26);
+    const desiredWidth = hasLongLabel ? Math.max(rect.width, 300) : Math.max(rect.width, 210);
+    const width = Math.min(desiredWidth, viewportWidth - 16);
     const left = Math.min(Math.max(8, rect.left), viewportWidth - width - 8);
-    const maxHeight = Math.max(120, Math.min(260, openUp ? spaceAbove : spaceBelow));
+    const maxHeight = Math.max(140, Math.min(280, openUp ? spaceAbove : spaceBelow));
 
     if (openUp) {
       setMenuStyle({
@@ -243,16 +245,16 @@ export function ModernSelect({
                         />
                       )}
                       <div className="min-w-0">
-                        <div className="truncate flex items-center gap-1.5">
-                          <span>{option.label}</span>
+                        <div className="leading-snug flex items-center gap-1.5 flex-wrap">
+                          <span className="whitespace-normal break-words">{option.label}</span>
                           {option.badge && (
-                            <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground font-normal">
+                            <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-mono text-muted-foreground font-normal shrink-0">
                               {option.badge}
                             </span>
                           )}
                         </div>
                         {option.description && (
-                          <div className="text-[10px] text-muted-foreground truncate font-normal">
+                          <div className="text-[10.5px] text-muted-foreground leading-snug mt-0.5 font-normal whitespace-normal">
                             {option.description}
                           </div>
                         )}

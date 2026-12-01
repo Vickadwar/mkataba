@@ -30,6 +30,7 @@ import {
   type StatusTone,
 } from "@/components/ui/compact-primitives";
 import { cn } from "@/lib/utils";
+import { useAppFeedback } from "@/components/ui/app-feedback";
 
 const SORT_OPTIONS: SelectOption[] = [
   { value: "date", label: "Newest Effective" },
@@ -71,6 +72,7 @@ export function ContractsClient({
   };
 }) {
   const router = useRouter();
+  const { notify, confirm } = useAppFeedback();
   const [agreements, setAgreements] = React.useState<PocAgreement[]>(initialData.agreements);
   const [viewMode, setViewMode] = React.useState<"table" | "kanban" | "grid">("table");
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -127,9 +129,19 @@ export function ContractsClient({
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm("Remove this contract record?")) return;
+    const target = agreements.find((item) => item.id === id);
+    const ok = await confirm({
+      title: "Remove contract record?",
+      description: target
+        ? `Remove "${target.title}" (${target.contractNumber}) from the repository? This action cannot be undone.`
+        : "Remove this contract record from the repository?",
+      confirmLabel: "Remove Contract",
+      variant: "danger",
+    });
+    if (!ok) return;
     await fetch(`/api/v1/contracts/${encodeURIComponent(id)}`, { method: "DELETE" });
     setAgreements((prev) => prev.filter((item) => item.id !== id));
+    notify("Contract record removed.", "success");
   };
 
   const activeCount = agreements.filter((a) => a.status === "active").length;

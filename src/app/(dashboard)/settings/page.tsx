@@ -3,41 +3,30 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
-  FileText,
   Lock,
-  Unlock,
   KeyRound,
   Database,
   Cpu,
   Clock,
-  Calendar,
   Hash,
-  AlertTriangle,
-  CheckCircle2,
   Download,
-  UploadCloud,
-  FileSignature,
-  FileCode,
   Building,
-  Users2,
-  Sparkles,
-  RefreshCw,
-  Sliders,
-  Eye,
   Archive,
   Trash2,
   Layers,
-  ChevronRight,
-  Info,
   Check,
-  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import {
+  PageHeader,
+  StatusPill,
+  UnderlineTabs,
+} from "@/components/ui/compact-primitives";
+import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
 
 type SettingsTab = "security" | "retention" | "serialization" | "clearance" | "intelligence" | "audit";
 
@@ -52,7 +41,7 @@ interface LegalHoldRecord {
   status: "ACTIVE" | "PENDING_RELEASE";
 }
 
-const MOCK_LEGAL_HOLDS: LegalHoldRecord[] = [
+const LEGAL_HOLDS: LegalHoldRecord[] = [
   {
     id: "hold-1",
     code: "LGL-HOLD-2024-001",
@@ -77,7 +66,7 @@ const MOCK_LEGAL_HOLDS: LegalHoldRecord[] = [
     id: "hold-3",
     code: "LGL-HOLD-2026-003",
     title: "Merger & Acquisition Exclusivity Period",
-    reason: "Antitrust filing preservation order covering all enterprise vendor MSA disclosures.",
+    reason: "Antitrust filing preservation order covering enterprise vendor MSA disclosures.",
     initiatedBy: "Board of Directors Secretariat",
     affectedContracts: 26,
     dateImposed: "2026-01-18",
@@ -95,7 +84,7 @@ interface AuditEntry {
   hash: string;
 }
 
-const MOCK_AUDIT_LOGS: AuditEntry[] = [
+const AUDIT_LOGS: AuditEntry[] = [
   {
     id: "aud-01",
     timestamp: "2026-10-23 09:41:12",
@@ -126,9 +115,9 @@ const MOCK_AUDIT_LOGS: AuditEntry[] = [
   {
     id: "aud-04",
     timestamp: "2026-10-22 14:05:18",
-    actor: "Mkataba AI / Paperless",
+    actor: "Mkataba AI Engine",
     action: "OCR Text Layer Extraction (94.2% conf)",
-    target: "DocuSeal Envelope #DS-9042",
+    target: "Signature Envelope #DS-9042",
     category: "OCR",
     hash: "4a28f110...e42a",
   },
@@ -136,17 +125,29 @@ const MOCK_AUDIT_LOGS: AuditEntry[] = [
     id: "aud-05",
     timestamp: "2026-10-21 11:30:00",
     actor: "Eleanor Sterling",
-    action: "Verified Immutable WORM Glacier Seal",
+    action: "Verified Immutable WORM Archive Seal",
     target: "Vault Storage Cluster Nairobi-01",
     category: "RETENTION",
     hash: "1d8b827e...bc99",
   },
 ];
 
+const EXPIRY_ADVISORY_OPTIONS: SelectOption[] = [
+  { value: "30", label: "30 Days Prior to Retention Expiry", badge: "Short" },
+  { value: "60", label: "60 Days Prior to Retention Expiry" },
+  { value: "90", label: "90 Days Prior to Retention Expiry", badge: "Recommended" },
+  { value: "180", label: "180 Days Prior to Retention Expiry" },
+];
+
+const SEQ_PADDING_OPTIONS: SelectOption[] = [
+  { value: "4", label: "4 Digits (0001 – 9999)" },
+  { value: "5", label: "5 Digits (00001 – 99999)" },
+  { value: "6", label: "6 Digits (000001 – 999999)" },
+];
+
 export default function SettingsPage() {
+  const { notify } = useAppFeedback();
   const [activeTab, setActiveTab] = React.useState<SettingsTab>("security");
-  const [saveSuccess, setSaveSuccess] = React.useState(false);
-  const [saveError, setSaveError] = React.useState<string | null>(null);
   const [savingSettings, setSavingSettings] = React.useState(false);
 
   // Live DB Authentication, Provisioning & Holding Organization State
@@ -201,7 +202,7 @@ export default function SettingsPage() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Statutory Retention Config State
@@ -216,20 +217,19 @@ export default function SettingsPage() {
   const [includeYear, setIncludeYear] = React.useState(true);
   const [includeDept, setIncludeDept] = React.useState(true);
   const [seqPadding, setSeqPadding] = React.useState<4 | 5 | 6>(4);
-  const [yearlyReset, setYearlyReset] = React.useState(true);
 
   // OCR & Intelligence Config State
   const [ocrConfidenceThreshold, setOcrConfidenceThreshold] = React.useState(85);
-  const [autoIndexPgVector, setAutoIndexPgVector] = React.useState(true);
+  const [autoSemanticIndex, setAutoSemanticIndex] = React.useState(true);
   const [autoTagClauses, setAutoTagClauses] = React.useState(true);
   const [signingOrderDefault, setSigningOrderDefault] = React.useState<"sequential" | "parallel">("sequential");
 
   const currentYear = new Date().getFullYear();
+  const retentionMonths = retentionYears * 12;
   const sampleSequence = "0482".padStart(seqPadding, "0");
   const sampleSerializedId = `${serialPrefix}${includeYear ? `-${currentYear}` : ""}${includeDept ? "-LGL" : ""}-${sampleSequence}`;
 
   const handleSave = async () => {
-    setSaveError(null);
     setSavingSettings(true);
     try {
       const res = await fetch("/api/v1/settings/security", {
@@ -245,213 +245,93 @@ export default function SettingsPage() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setSaveError(json?.error?.message || "Admin permission required to update company settings.");
-        setSavingSettings(false);
+        notify(json?.error?.message || "Admin permission required to update company settings.", "error");
         return;
       }
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      notify("Enterprise settings saved successfully.", "success");
     } catch {
-      setSaveError("Failed to save settings.");
+      notify("Network error saving settings.", "error");
     } finally {
       setSavingSettings(false);
     }
   };
 
   return (
-    <div className="w-full space-y-4 pb-8 animate-in fade-in duration-300">
-      {/* =========================================================================
-          PAGE HEADER
-          ========================================================================= */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-card border border-border/70 rounded-lg p-3.5 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-md bg-secondary/15 flex items-center justify-center text-secondary">
-              <Settings className="w-4 h-4" />
-            </div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-              Enterprise Governance & Settings
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
-                SOC2 / ISO 27001
-              </span>
-            </h1>
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Configure statutory 7-year document retention policies, tamper-proof WORM storage, serialization schemes, and clearance matrices.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {saveSuccess && (
-            <span className="flex items-center gap-1.5 text-xs text-secondary font-medium bg-secondary/10 px-2.5 py-1 rounded-md border border-secondary/20 animate-in fade-in">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Configuration Saved
-            </span>
-          )}
+    <div className="w-full space-y-5 pb-12 animate-in fade-in duration-200">
+      <PageHeader
+        title="Governance & Settings"
+        subtitle="Authentication policy, holding organization profile, statutory retention, and security controls."
+        count="SOC2 / ISO 27001"
+        actions={
           <button
+            type="button"
             onClick={handleSave}
             disabled={savingSettings}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 h-8 px-3.5 text-[12px] font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs disabled:opacity-50"
           >
-            <Check className="w-3.5 h-3.5" />
-            {savingSettings ? "Saving..." : "Save Changes"}
+            <Check className="size-3.5" />
+            <span>{savingSettings ? "Saving..." : "Save Changes"}</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
-      {saveError && (
-        <div className="flex items-center gap-2 p-3 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-xs font-bold">
-          <AlertTriangle className="size-4 shrink-0" />
-          <span>{saveError}</span>
-        </div>
-      )}
+      <UnderlineTabs
+        value={activeTab}
+        onChange={(v) => setActiveTab(v as SettingsTab)}
+        tabs={[
+          { id: "security", label: "Auth & Holding Org" },
+          { id: "retention", label: "Retention & Holds", count: LEGAL_HOLDS.length },
+          { id: "serialization", label: "Serialization" },
+          { id: "clearance", label: "Clearance Matrix" },
+          { id: "intelligence", label: "AI & OCR" },
+          { id: "audit", label: "Audit Trail" },
+        ]}
+      />
 
-      {/* =========================================================================
-          HORIZONTAL TAB NAVIGATION (Compact ClickUp Density)
-          ========================================================================= */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-border text-xs scrollbar-none">
-        <button
-          onClick={() => setActiveTab("security")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors",
-            activeTab === "security"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-          )}
-        >
-          <KeyRound className="w-3.5 h-3.5" />
-          Authentication, Provisioning &amp; Holding Org
-        </button>
-
-        <button
-          onClick={() => setActiveTab("retention")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors",
-            activeTab === "retention"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-          )}
-        >
-          <Clock className="w-3.5 h-3.5" />
-          7-Year Statutory Retention & Holds
-          <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-warning/20 text-warning-foreground font-bold">
-            Mandatory
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("serialization")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors",
-            activeTab === "serialization"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-          )}
-        >
-          <Hash className="w-3.5 h-3.5" />
-          Document Serialization & Prefixes
-        </button>
-
-        <button
-          onClick={() => setActiveTab("clearance")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors",
-            activeTab === "clearance"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-          )}
-        >
-          <Shield className="w-3.5 h-3.5" />
-          Security Clearance & HR Vault Gates
-        </button>
-
-        <button
-          onClick={() => setActiveTab("intelligence")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors",
-            activeTab === "intelligence"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-          )}
-        >
-          <Cpu className="w-3.5 h-3.5" />
-          OCR & Vector Intelligence
-        </button>
-
-        <button
-          onClick={() => setActiveTab("audit")}
-          className={cn(
-            "flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors",
-            activeTab === "audit"
-              ? "bg-primary text-primary-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-          )}
-        >
-          <Database className="w-3.5 h-3.5" />
-          Cryptographic Audit Trail
-        </button>
-      </div>
-
-      {/* =========================================================================
-          TAB 0: AUTHENTICATION, USER PROVISIONING & HOLDING ORGANIZATION (LIVE DB)
-          ========================================================================= */}
+      {/* TAB 1: AUTHENTICATION, PROVISIONING & HOLDING ORGANIZATION */}
       {activeTab === "security" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-7 space-y-4">
-            {/* User Provisioning & Auth Policy */}
-            <div className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-              <div>
-                <h2 className="text-sm font-black text-foreground flex items-center gap-2">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-8 space-y-5">
+            {/* Auth Policy Card */}
+            <div className="rounded-xl border border-border bg-card p-5 space-y-5 shadow-2xs">
+              <div className="pb-3 border-b border-border">
+                <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
                   <ShieldCheck className="size-4 text-primary" />
-                  <span>Authentication &amp; Provisioning Policy</span>
+                  <span>Authentication &amp; User Provisioning</span>
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Control how new accounts are provisioned, Two-Factor Authentication enforcement, and session lifetimes.
+                <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                  Configure user onboarding mode, two-factor authentication policy, and session lifetimes.
                 </p>
               </div>
 
-              {/* Email Invitations Toggle */}
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-4">
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold text-foreground">
+              <div className="flex items-center justify-between gap-4 rounded-lg border border-border/80 bg-muted/15 px-3.5 py-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-[12px] font-medium text-foreground">
                     Enable Email Invitations on User Creation
                   </div>
                   <p className="text-[11px] text-muted-foreground">
                     {allowEmailInvitations
-                      ? "ON: Admins can choose between Direct Provisioning and Email Invitation Links."
-                      : "OFF (Recommended): Only Direct Account Provisioning with copyable temporary passwords is active."}
+                      ? "Admins can choose between Direct Provisioning and Email Invitation links."
+                      : "Recommended: Direct account provisioning with copyable temporary passwords only."}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={allowEmailInvitations}
-                  onClick={() => setAllowEmailInvitations((v) => !v)}
-                  className={cn(
-                    "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-                    allowEmailInvitations ? "bg-primary" : "bg-muted-foreground/30"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "inline-block size-4 transform rounded-full bg-white shadow transition-transform",
-                      allowEmailInvitations ? "translate-x-6" : "translate-x-1"
-                    )}
-                  />
-                </button>
+                <ToggleSwitch
+                  checked={allowEmailInvitations}
+                  onChange={setAllowEmailInvitations}
+                  label="Enable Email Invitations"
+                />
               </div>
 
-              {/* 2FA Enforcement Policy */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-foreground block">
-                  Two-Factor Authentication (TOTP 2FA) Policy
+                <label className="text-[11.5px] font-medium text-foreground block">
+                  Two-Factor Authentication (TOTP) Enforcement
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {(
                     [
-                      { id: "optional", label: "Optional", desc: "Users opt in via 2FA Setup" },
-                      { id: "admins", label: "Admins Only", desc: "Mandatory for Admin roles" },
-                      { id: "all", label: "Mandatory All", desc: "Required for every user" },
+                      { id: "optional", label: "Optional", desc: "Users opt in voluntarily" },
+                      { id: "admins", label: "Admins Only", desc: "Mandatory for admin roles" },
+                      { id: "all", label: "Mandatory All", desc: "Required for every account" },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -459,22 +339,22 @@ export default function SettingsPage() {
                       type="button"
                       onClick={() => setTwoFactorPolicy(opt.id)}
                       className={cn(
-                        "rounded-xl border p-3 text-left transition-all",
+                        "rounded-lg border p-3 text-left transition-all",
                         twoFactorPolicy === opt.id
-                          ? "border-primary bg-primary/10 ring-1 ring-primary"
-                          : "border-border bg-background hover:bg-muted/40"
+                          ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
+                          : "border-border bg-background hover:bg-muted/30"
                       )}
                     >
-                      <div className="text-xs font-bold text-foreground">{opt.label}</div>
-                      <div className="text-[10px] text-muted-foreground mt-0.5">{opt.desc}</div>
+                      <div className="text-[12px] font-semibold text-foreground">{opt.label}</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{opt.desc}</div>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
+                <div className="space-y-1">
+                  <label className="text-[11.5px] font-medium text-foreground block">
                     Session Expiry Timeout (Minutes)
                   </label>
                   <input
@@ -483,13 +363,13 @@ export default function SettingsPage() {
                     max={43200}
                     value={sessionTimeoutMinutes}
                     onChange={(e) => setSessionTimeoutMinutes(Number(e.target.value) || 480)}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                    className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
-                  <p className="text-[10px] text-muted-foreground">Default: 480 mins (8 hours)</p>
+                  <p className="text-[10.5px] text-muted-foreground">Default: 480 minutes (8 hours)</p>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground block">
+                <div className="space-y-1">
+                  <label className="text-[11.5px] font-medium text-foreground block">
                     Minimum Password Length
                   </label>
                   <input
@@ -498,190 +378,169 @@ export default function SettingsPage() {
                     max={32}
                     value={minPasswordLength}
                     onChange={(e) => setMinPasswordLength(Number(e.target.value) || 10)}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                    className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
-                  <p className="text-[10px] text-muted-foreground">Enforced on password changes &amp; resets</p>
+                  <p className="text-[10.5px] text-muted-foreground">Enforced on password changes &amp; resets</p>
                 </div>
               </div>
             </div>
 
-            {/* Holding Organization Legal Profile */}
+            {/* Holding Organization Card */}
             <div className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-              <div>
-                <h2 className="text-sm font-black text-foreground flex items-center gap-2">
+              <div className="pb-3 border-b border-border">
+                <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
                   <Building className="size-4 text-primary" />
-                  <span>Overall Holding Organization Profile</span>
+                  <span>Holding Organization Profile</span>
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Root parent group entity governing all subsidiary operating entities.
+                <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                  Parent group legal identity governing all regional operating entities.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground block">Group Display Name</label>
+                  <label className="text-[11.5px] font-medium text-foreground block">Group Display Name</label>
                   <input
                     type="text"
                     value={holdingOrg.name}
                     onChange={(e) => setHoldingOrg((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                    className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground block">Registered Legal Name</label>
+                  <label className="text-[11.5px] font-medium text-foreground block">Registered Legal Name</label>
                   <input
                     type="text"
                     value={holdingOrg.legalName}
                     onChange={(e) => setHoldingOrg((p) => ({ ...p, legalName: e.target.value }))}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                    className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground block">Registration Number</label>
+                  <label className="text-[11.5px] font-medium text-foreground block">Registration Number</label>
                   <input
                     type="text"
                     value={holdingOrg.registrationNumber}
                     onChange={(e) => setHoldingOrg((p) => ({ ...p, registrationNumber: e.target.value }))}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                    className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground block">Group Tax PIN / VAT ID</label>
+                  <label className="text-[11.5px] font-medium text-foreground block">Group Tax PIN / VAT ID</label>
                   <input
                     type="text"
                     value={holdingOrg.taxPin}
                     onChange={(e) => setHoldingOrg((p) => ({ ...p, taxPin: e.target.value }))}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                    className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground block">Reporting Currency</label>
+                  <label className="text-[11.5px] font-medium text-foreground block">Reporting Currency</label>
                   <ModernSelect
                     value={holdingOrg.defaultCurrencyCode}
                     onChange={(val) => setHoldingOrg((p) => ({ ...p, defaultCurrencyCode: val }))}
                     options={availableCurrencies}
                     placeholder="Select currency"
+                    size="compact"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground block">Official Group Email</label>
+                  <label className="text-[11.5px] font-medium text-foreground block">Official Group Email</label>
                   <input
                     type="email"
                     value={holdingOrg.officialEmail}
                     onChange={(e) => setHoldingOrg((p) => ({ ...p, officialEmail: e.target.value }))}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs"
+                    className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Entity Onboarding & IAM Quick Guide */}
-          <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-xl border border-border bg-card p-5 space-y-3 shadow-2xs">
-              <h3 className="text-sm font-black text-foreground flex items-center gap-2">
+          {/* Right Column: Entity Onboarding Checklist */}
+          <div className="lg:col-span-4 rounded-xl border border-border bg-card p-5 space-y-3.5 shadow-2xs">
+            <div className="pb-2.5 border-b border-border">
+              <h3 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
                 <Layers className="size-4 text-primary" />
-                <span>Multi-Entity Onboarding Checklist</span>
+                <span>Entity Onboarding Guide</span>
               </h3>
-              <p className="text-xs text-muted-foreground">
-                Follow these 4 steps whenever you onboard a new country subsidiary or operating entity:
+              <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                Quick links for setting up a new country subsidiary.
               </p>
-              <ol className="space-y-2.5 text-xs">
-                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
-                  <div className="font-bold text-foreground">1. Register Operating Entity</div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Add the subsidiary&apos;s legal name, base currency, and Tax PIN.
-                  </p>
-                  <Link href="/departments/subsidiaries/new" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
-                    Onboard New Subsidiary Entity →
-                  </Link>
-                </li>
-                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
-                  <div className="font-bold text-foreground">2. Configure Entity Departments &amp; Naming Series</div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Create departments and contract numbering prefixes linked to the entity.
-                  </p>
-                  <Link href="/departments/new" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
-                    Create Department &amp; Prefix →
-                  </Link>
-                </li>
-                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
-                  <div className="font-bold text-foreground">3. Define System Role Profiles (RBAC)</div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Create custom non-admin or administrative Role Profiles for your organization.
-                  </p>
-                  <Link href="/users/roles" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
-                    Manage Role Profiles →
-                  </Link>
-                </li>
-                <li className="rounded-xl border border-border bg-muted/20 p-3 space-y-1">
-                  <div className="font-bold text-foreground">4. Provision Scoped Users</div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Assign users to the new entity for strict row-level isolation (or Overall Holding for group oversight).
-                  </p>
-                  <Link href="/users/new" className="inline-flex items-center gap-1 text-[11px] font-bold text-primary hover:underline">
-                    Provision New Member →
-                  </Link>
-                </li>
-              </ol>
             </div>
+            <ol className="space-y-2.5">
+              {[
+                {
+                  step: "1. Register Operating Entity",
+                  desc: "Add subsidiary legal name, base currency, and tax PIN.",
+                  href: "/departments/subsidiaries/new",
+                  cta: "Onboard Subsidiary →",
+                },
+                {
+                  step: "2. Configure Departments & Series",
+                  desc: "Set up departments and automated contract prefixes.",
+                  href: "/departments/new",
+                  cta: "Create Department →",
+                },
+                {
+                  step: "3. Define System Role Profiles",
+                  desc: "Configure administrative and departmental RBAC scopes.",
+                  href: "/users/roles",
+                  cta: "Manage Roles →",
+                },
+                {
+                  step: "4. Provision Scoped Users",
+                  desc: "Assign users to their operating entity or holding scope.",
+                  href: "/users/new",
+                  cta: "Add Team Member →",
+                },
+              ].map((item) => (
+                <li key={item.step} className="rounded-lg border border-border/70 bg-muted/15 p-3 space-y-1">
+                  <div className="text-[12px] font-semibold text-foreground">{item.step}</div>
+                  <p className="text-[11px] text-muted-foreground">{item.desc}</p>
+                  <Link href={item.href} className="inline-block text-[11px] font-medium text-primary hover:underline">
+                    {item.cta}
+                  </Link>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       )}
 
-      {/* =========================================================================
-          TAB 1: 7-YEAR STATUTORY DOCUMENT RETENTION POLICY & LEGAL HOLDS
-          ========================================================================= */}
+      {/* TAB 2: STATUTORY RETENTION & LEGAL HOLDS */}
       {activeTab === "retention" && (
-        <div className="space-y-4">
-          {/* Statutory Mandate Banner */}
-          <div className="p-4 rounded-lg border border-primary/30 bg-primary/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-md bg-primary/20 text-primary flex items-center justify-center shrink-0 mt-0.5">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-foreground">
-                    7-Year Statutory Document Retention Policy (Active & Enforced)
-                  </h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30">
-                    Compliant: Companies Act & ISO 27001
-                  </span>
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Policy Controls */}
+            <div className="lg:col-span-8 rounded-xl border border-border bg-card p-5 space-y-5 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
+                <div>
+                  <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
+                    <Clock className="size-4 text-primary" />
+                    <span>Statutory Retention Parameters</span>
+                  </h2>
+                  <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                    Preserve executed agreements with immutable WORM locks following expiration.
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground leading-relaxed max-w-4xl">
-                  Under statutory corporate law, tax statutes (KRA / IRS / HMRC), and corporate governance frameworks, all executed commercial contracts, vendor agreements, amendments, and financial schedules must be preserved for a strict mandatory minimum of <strong>7 years</strong> following the termination or expiration date. Mkataba enforces immutable WORM storage locks to prevent premature deletion.
-                </p>
-              </div>
-            </div>
-
-            <div className="shrink-0 flex items-center gap-2">
-              <button className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md bg-card border border-border hover:bg-accent transition-colors text-foreground shadow-xs">
-                <Download className="w-3.5 h-3.5 text-muted-foreground" />
-                Export Retention Certificate
-              </button>
-            </div>
-          </div>
-
-          {/* Retention Configuration Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Policy Parameters */}
-            <div className="md:col-span-2 bg-card border border-border/70 rounded-lg p-4 space-y-4 shadow-xs">
-              <div className="flex items-center justify-between pb-3 border-b border-border/60">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-primary" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                    Statutory Clock & Retention Parameters
-                  </h3>
-                </div>
-                <span className="text-[11px] text-muted-foreground">Immutable Policy #RET-STAT-7YR</span>
+                <button
+                  type="button"
+                  onClick={() => notify("Statutory retention compliance certificate prepared.", "success")}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-border bg-card text-[11.5px] font-medium text-foreground hover:bg-muted transition-colors"
+                >
+                  <Download className="size-3.5 text-muted-foreground" />
+                  <span>Export Certificate</span>
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="space-y-2">
+                  <label className="text-[11.5px] font-medium text-foreground flex items-center justify-between">
                     <span>Mandatory Retention Duration</span>
-                    <span className="text-primary font-bold">{retentionYears} Years (84 Months)</span>
+                    <span className="text-primary font-semibold tabular-nums">
+                      {retentionYears} Years ({retentionMonths} Months)
+                    </span>
                   </label>
                   <input
                     type="range"
@@ -692,213 +551,197 @@ export default function SettingsPage() {
                     onChange={(e) => setRetentionYears(Number(e.target.value))}
                     className="w-full accent-primary cursor-pointer"
                   />
-                  <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
-                    <span>7 yrs (Statutory Min)</span>
-                    <span>10 yrs (High Risk)</span>
-                    <span>15 yrs (Permanent)</span>
+                  <div className="flex justify-between text-[10.5px] text-muted-foreground font-mono">
+                    <span>7 yrs (84 mo)</span>
+                    <span>10 yrs (120 mo)</span>
+                    <span>15 yrs (180 mo)</span>
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                  <label className="text-[11.5px] font-medium text-foreground flex items-center justify-between">
                     <span>Pre-Expiration Advisory Window</span>
-                    <span className="text-foreground font-bold">{notifyBeforeExpiryDays} Days</span>
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {notifyBeforeExpiryDays} Days
+                    </span>
                   </label>
-                  <select
-                    value={notifyBeforeExpiryDays}
-                    onChange={(e) => setNotifyBeforeExpiryDays(Number(e.target.value))}
-                    className="w-full text-xs bg-muted/40 border border-input rounded-md px-2.5 py-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="60">60 Days Prior to 7-Yr Expiry</option>
-                    <option value="90">90 Days Prior to 7-Yr Expiry (Recommended)</option>
-                    <option value="180">180 Days Prior to 7-Yr Expiry</option>
-                  </select>
-                  <p className="text-[10px] text-muted-foreground">
-                    Alerts Legal Counsel before any contract enters the post-7-year review window.
+                  <ModernSelect
+                    value={String(notifyBeforeExpiryDays)}
+                    onChange={(val) => setNotifyBeforeExpiryDays(Number(val))}
+                    options={EXPIRY_ADVISORY_OPTIONS}
+                    placeholder="Select advisory window..."
+                    size="compact"
+                  />
+                  <p className="text-[10.5px] text-muted-foreground">
+                    Alerts Legal Counsel before contracts enter the post-{retentionYears}-year disposition review.
                   </p>
                 </div>
               </div>
 
-              {/* Toggles */}
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center justify-between p-3 rounded-md bg-muted/30 border border-border/50">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <Lock className="w-3.5 h-3.5 text-secondary" />
-                      <span className="text-xs font-semibold text-foreground">Strict Statutory Lock Enforcement</span>
+              {/* Switches (No checkboxes) */}
+              <div className="space-y-2.5 pt-2 border-t border-border">
+                <div className="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-lg bg-muted/15 border border-border/80">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
+                      <Lock className="size-3.5 text-primary" />
+                      <span>Strict Statutory Lock Enforcement</span>
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Prevents any user (including Global Super Administrators) from deleting or expunging any contract prior to the 7-year cutoff.
+                      Blocks deletion of executed agreements prior to the {retentionYears}-year ({retentionMonths}-month) cutoff.
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={strictStatutoryLock}
-                    onChange={(e) => setStrictStatutoryLock(e.target.checked)}
-                    className="w-4 h-4 accent-secondary rounded cursor-pointer"
+                    onChange={setStrictStatutoryLock}
+                    label="Strict Statutory Lock Enforcement"
                   />
                 </div>
 
-                <div className="flex items-center justify-between p-3 rounded-md bg-muted/30 border border-border/50">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <Database className="w-3.5 h-3.5 text-primary" />
-                      <span className="text-xs font-semibold text-foreground">Tamper-Proof WORM (Write Once, Read Many) Storage</span>
+                <div className="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-lg bg-muted/15 border border-border/80">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
+                      <Database className="size-3.5 text-primary" />
+                      <span>Tamper-Proof WORM Storage</span>
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Cryptographically commits executed PDFs and OCR text layers to immutable object storage with SHA-256 integrity checks.
+                      Commits signed PDFs and extracted text to immutable storage with SHA-256 verification.
                     </p>
                   </div>
-                  <input
-                    type="checkbox"
+                  <ToggleSwitch
                     checked={tamperProofWORM}
-                    onChange={(e) => setTamperProofWORM(e.target.checked)}
-                    className="w-4 h-4 accent-primary rounded cursor-pointer"
+                    onChange={setTamperProofWORM}
+                    label="Tamper-Proof WORM Storage"
                   />
                 </div>
               </div>
 
-              {/* Post-7-Year Disposition Action */}
-              <div className="space-y-2 pt-2 border-t border-border/60">
-                <label className="text-xs font-semibold text-foreground block">
-                  Automated Disposition at Conclusion of 7-Year Statutory Period
+              {/* Disposition Action */}
+              <div className="space-y-2 pt-2 border-t border-border">
+                <label className="text-[11.5px] font-medium text-foreground block">
+                  Disposition After {retentionYears}-Year Retention Period
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label
+                  <button
+                    type="button"
                     onClick={() => setDispositionAction("glacier")}
                     className={cn(
-                      "flex items-start gap-2.5 p-3 rounded-md border cursor-pointer transition-all",
+                      "flex items-start gap-2.5 p-3 rounded-lg border text-left transition-all",
                       dispositionAction === "glacier"
-                        ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary/40"
-                        : "border-border/60 bg-muted/20 text-muted-foreground hover:bg-muted/40"
+                        ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
+                        : "border-border bg-background hover:bg-muted/30"
                     )}
                   >
-                    <Archive className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-bold text-foreground">Transfer to Cold Glacier Archive</div>
-                      <div className="text-[10px] text-muted-foreground">
-                        Compresses to ultra-low cost deep glacier tier with 99.999999999% durability. Retains search index.
-                      </div>
+                    <Archive className="size-4 text-primary shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[12px] font-semibold text-foreground">Transfer to Cold Archive</div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Moves files to deep cold storage while preserving the search index.
+                      </p>
                     </div>
-                  </label>
+                  </button>
 
-                  <label
+                  <button
+                    type="button"
                     onClick={() => setDispositionAction("shred")}
                     className={cn(
-                      "flex items-start gap-2.5 p-3 rounded-md border cursor-pointer transition-all",
+                      "flex items-start gap-2.5 p-3 rounded-lg border text-left transition-all",
                       dispositionAction === "shred"
-                        ? "border-destructive bg-destructive/5 text-foreground ring-1 ring-destructive/40"
-                        : "border-border/60 bg-muted/20 text-muted-foreground hover:bg-muted/40"
+                        ? "border-destructive bg-destructive/[0.04] ring-1 ring-destructive/30"
+                        : "border-border bg-background hover:bg-muted/30"
                     )}
                   >
-                    <Trash2 className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-bold text-foreground">Cryptographic Shred & Expunge</div>
-                      <div className="text-[10px] text-muted-foreground">
-                        DoD 5220.22-M multi-pass cryptographic shredding. Issues certificate of destruction to General Counsel.
-                      </div>
+                    <Trash2 className="size-4 text-destructive shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[12px] font-semibold text-foreground">Cryptographic Shred &amp; Expunge</div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Multi-pass erasure with certificate of destruction issued to General Counsel.
+                      </p>
                     </div>
-                  </label>
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Retention Statistics & Status */}
-            <div className="space-y-4">
-              <div className="bg-card border border-border/70 rounded-lg p-4 space-y-3 shadow-xs">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Vault Retention Health
-                </h4>
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-xs pb-1.5 border-b border-border/40">
-                    <span className="text-muted-foreground">Total Archived Contracts</span>
-                    <span className="font-mono font-bold text-foreground">148</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pb-1.5 border-b border-border/40">
-                    <span className="text-muted-foreground">Under 7-Year Mandatory Lock</span>
-                    <span className="font-mono font-bold text-secondary">148 (100%)</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pb-1.5 border-b border-border/40">
-                    <span className="text-muted-foreground">Contracts Under Legal Hold</span>
-                    <span className="font-mono font-bold text-warning-foreground">48</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pb-1.5 border-b border-border/40">
-                    <span className="text-muted-foreground">Eligible for Review in 2026</span>
-                    <span className="font-mono font-bold text-foreground">0</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">Earliest Disposition Date</span>
-                    <span className="font-mono font-bold text-primary">Dec 31, 2031</span>
-                  </div>
+            {/* Right Column: Retention Health & Legal Hold Trigger */}
+            <div className="lg:col-span-4 space-y-4">
+              <div className="rounded-xl border border-border bg-card p-4 space-y-3 shadow-2xs">
+                <div className="flex items-center justify-between pb-2 border-b border-border">
+                  <h3 className="text-[12px] font-semibold text-foreground">Vault Retention Health</h3>
+                  <StatusPill tone="success" label="Compliant" />
                 </div>
-
-                <div className="pt-2">
-                  <div className="p-2.5 rounded-md bg-secondary/10 border border-secondary/20 flex items-center gap-2 text-xs text-secondary font-medium">
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    Zero non-compliant purges recorded.
+                <dl className="space-y-2 text-[12px]">
+                  <div className="flex items-center justify-between py-1 border-b border-border/50">
+                    <dt className="text-muted-foreground">Archived Contracts</dt>
+                    <dd className="font-mono font-semibold text-foreground">148</dd>
                   </div>
-                </div>
+                  <div className="flex items-center justify-between py-1 border-b border-border/50">
+                    <dt className="text-muted-foreground">Under {retentionYears}-Yr Lock</dt>
+                    <dd className="font-mono font-semibold text-emerald-600">148 (100%)</dd>
+                  </div>
+                  <div className="flex items-center justify-between py-1 border-b border-border/50">
+                    <dt className="text-muted-foreground">Under Legal Hold</dt>
+                    <dd className="font-mono font-semibold text-amber-600">48</dd>
+                  </div>
+                  <div className="flex items-center justify-between py-1">
+                    <dt className="text-muted-foreground">Earliest Disposition</dt>
+                    <dd className="font-mono font-semibold text-primary">Dec 31, 2031</dd>
+                  </div>
+                </dl>
               </div>
 
-              {/* Quick Legal Hold Trigger */}
-              <div className="bg-card border border-border/70 rounded-lg p-4 space-y-2.5 shadow-xs">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                  <ShieldAlert className="w-4 h-4 text-warning-foreground" />
-                  Instant Legal Hold Freeze
+              <div className="rounded-xl border border-border bg-card p-4 space-y-2.5 shadow-2xs">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
+                  <ShieldAlert className="size-4 text-amber-600" />
+                  <span>Instant Legal Hold Freeze</span>
                 </div>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Notice of litigation or regulatory investigation? Freeze all related agreements from scheduled deletion immediately.
+                <p className="text-[11.5px] text-muted-foreground leading-relaxed">
+                  Freeze related agreements immediately upon notice of litigation or regulatory audit.
                 </p>
-                <button className="w-full py-1.5 text-xs font-semibold rounded-md bg-warning/15 hover:bg-warning/25 text-warning-foreground border border-warning/30 transition-colors">
+                <button
+                  type="button"
+                  onClick={() => notify("Legal Hold intake workflow initialized.", "info")}
+                  className="w-full h-8 text-[12px] font-medium rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 transition-colors"
+                >
                   + Issue New Legal Hold Order
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Active Legal Holds Registry */}
-          <div className="bg-card border border-border/70 rounded-lg p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-warning-foreground" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Active Legal Holds Registry ({MOCK_LEGAL_HOLDS.length} Active Orders)
-                </h3>
-              </div>
-              <span className="text-xs text-muted-foreground font-mono">Overrides 7-Year Expiry</span>
+          {/* Active Legal Holds Table */}
+          <div className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs">
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+              <h3 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
+                <ShieldAlert className="size-4 text-amber-600" />
+                <span>Active Legal Holds ({LEGAL_HOLDS.length})</span>
+              </h3>
+              <span className="text-[11px] text-muted-foreground">Overrides scheduled expiration</span>
             </div>
-
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/40 text-muted-foreground font-semibold border-b border-border">
+              <table className="w-full text-[12px] text-left">
+                <thead className="bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b border-border">
                   <tr>
-                    <th className="px-3 py-2">Hold Code</th>
-                    <th className="px-3 py-2">Proceeding / Purpose</th>
-                    <th className="px-3 py-2">Initiated By</th>
-                    <th className="px-3 py-2">Imposed Date</th>
-                    <th className="px-3 py-2">Frozen Contracts</th>
-                    <th className="px-3 py-2 text-right">Status</th>
+                    <th className="px-4 py-2.5">Hold Code</th>
+                    <th className="px-4 py-2.5">Proceeding</th>
+                    <th className="px-4 py-2.5">Initiated By</th>
+                    <th className="px-4 py-2.5">Date</th>
+                    <th className="px-4 py-2.5">Frozen</th>
+                    <th className="px-4 py-2.5 text-right">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/50">
-                  {MOCK_LEGAL_HOLDS.map((hold) => (
+                <tbody className="divide-y divide-border/60">
+                  {LEGAL_HOLDS.map((hold) => (
                     <tr key={hold.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-3 py-2.5 font-mono font-bold text-primary">
-                        {hold.code}
+                      <td className="px-4 py-2.5 font-mono font-medium text-primary">{hold.code}</td>
+                      <td className="px-4 py-2.5">
+                        <div className="font-medium text-foreground">{hold.title}</div>
+                        <div className="text-[11px] text-muted-foreground line-clamp-1">{hold.reason}</div>
                       </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-semibold text-foreground">{hold.title}</div>
-                        <div className="text-[10px] text-muted-foreground line-clamp-1">{hold.reason}</div>
-                      </td>
-                      <td className="px-3 py-2.5 text-foreground">{hold.initiatedBy}</td>
-                      <td className="px-3 py-2.5 font-mono text-muted-foreground">{hold.dateImposed}</td>
-                      <td className="px-3 py-2.5 font-semibold text-warning-foreground">
-                        {hold.affectedContracts} Agreements
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-warning/15 text-warning-foreground border border-warning/30">
-                          {hold.status}
-                        </span>
+                      <td className="px-4 py-2.5 text-foreground">{hold.initiatedBy}</td>
+                      <td className="px-4 py-2.5 font-mono text-muted-foreground">{hold.dateImposed}</td>
+                      <td className="px-4 py-2.5 font-medium text-amber-700">{hold.affectedContracts}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <StatusPill tone="warning" label={hold.status} />
                       </td>
                     </tr>
                   ))}
@@ -909,394 +752,332 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* =========================================================================
-          TAB 2: DOCUMENT SERIALIZATION & PREFIX BUILDER
-          ========================================================================= */}
+      {/* TAB 3: DOCUMENT SERIALIZATION */}
       {activeTab === "serialization" && (
-        <div className="space-y-4">
-          <div className="bg-card border border-border/70 rounded-lg p-4 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-border/60">
-              <div className="flex items-center gap-2">
-                <Hash className="w-4 h-4 text-primary" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Global Document Serialization Schema
-                </h3>
+        <div className="rounded-xl border border-border bg-card p-5 space-y-5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
+            <div>
+              <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
+                <Hash className="size-4 text-primary" />
+                <span>Document Serialization Schema</span>
+              </h2>
+              <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                Standard reference format applied to new contracts, uploads, and signature certificates.
+              </p>
+            </div>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {`{PREFIX}-{YEAR}-{DEPT}-{SEQ}`}
+            </span>
+          </div>
+
+          <div className="p-4 rounded-xl bg-primary/[0.04] border border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground block">
+                Live Identifier Preview
+              </span>
+              <div className="text-[20px] font-mono font-bold text-primary tracking-wide mt-0.5">
+                {sampleSerializedId}
               </div>
-              <span className="text-[11px] text-muted-foreground">Pattern: {`{PREFIX}-{YEAR}-{DEPT}-{SEQUENCE}`}</span>
+            </div>
+            <StatusPill tone="success" label="SHA-256 Fingerprinting Active" />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Organization Prefix</label>
+              <input
+                type="text"
+                value={serialPrefix}
+                maxLength={6}
+                onChange={(e) => setSerialPrefix(e.target.value.toUpperCase())}
+                className="w-full h-8 font-mono font-semibold text-[12px] bg-background border border-input rounded-lg px-2.5 text-foreground uppercase focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              />
             </div>
 
-            {/* Live Interactive Identifier Preview */}
-            <div className="p-4 rounded-lg bg-muted/30 border border-primary/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="space-y-1">
+              <label className="text-[11.5px] font-medium text-foreground block">Sequence Padding</label>
+              <ModernSelect
+                value={String(seqPadding)}
+                onChange={(val) => setSeqPadding(Number(val) as 4 | 5 | 6)}
+                options={SEQ_PADDING_OPTIONS}
+                size="compact"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/15 px-3 py-2">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
-                  Live Generated Contract Identifier Preview:
-                </span>
-                <div className="text-2xl font-mono font-black text-primary tracking-wide">
-                  {sampleSerializedId}
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Applied to all ingested PDFs, OCR bounding boxes, and DocuSeal signature certificates.
-                </p>
+                <div className="text-[12px] font-medium text-foreground">Year Token</div>
+                <div className="text-[10.5px] text-muted-foreground">Embed {currentYear}</div>
               </div>
-
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded-md text-xs font-mono bg-secondary/15 text-secondary border border-secondary/30 font-semibold">
-                  SHA-256 Fingerprint Active
-                </span>
-              </div>
+              <ToggleSwitch checked={includeYear} onChange={setIncludeYear} label="Include Year Token" />
             </div>
 
-            {/* Pattern Controls */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Organization Prefix</label>
-                <input
-                  type="text"
-                  value={serialPrefix}
-                  maxLength={6}
-                  onChange={(e) => setSerialPrefix(e.target.value.toUpperCase())}
-                  className="w-full text-xs font-mono font-bold bg-muted/40 border border-input rounded-md px-2.5 py-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary uppercase"
-                />
-                <p className="text-[10px] text-muted-foreground">Default: MKT (Mkataba Enterprise)</p>
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/15 px-3 py-2">
+              <div>
+                <div className="text-[12px] font-medium text-foreground">Department Code</div>
+                <div className="text-[10.5px] text-muted-foreground">Embed acronym</div>
               </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Sequence Number Padding</label>
-                <select
-                  value={seqPadding}
-                  onChange={(e) => setSeqPadding(Number(e.target.value) as 4 | 5 | 6)}
-                  className="w-full text-xs bg-muted/40 border border-input rounded-md px-2.5 py-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="4">4 Digits (0001 - 9999)</option>
-                  <option value="5">5 Digits (00001 - 99999)</option>
-                  <option value="6">6 Digits (000001 - 999999)</option>
-                </select>
-                <p className="text-[10px] text-muted-foreground">Auto-increments per department</p>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Include Year Token</label>
-                <div className="pt-1.5 flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={includeYear}
-                    onChange={(e) => setIncludeYear(e.target.checked)}
-                    id="chk-year"
-                    className="w-4 h-4 accent-primary rounded cursor-pointer"
-                  />
-                  <label htmlFor="chk-year" className="text-xs text-foreground cursor-pointer">
-                    Embed 4-digit Year ({currentYear})
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Include Department Acronym</label>
-                <div className="pt-1.5 flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={includeDept}
-                    onChange={(e) => setIncludeDept(e.target.checked)}
-                    id="chk-dept"
-                    className="w-4 h-4 accent-primary rounded cursor-pointer"
-                  />
-                  <label htmlFor="chk-dept" className="text-xs text-foreground cursor-pointer">
-                    Embed Department Code
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Department Acronym Mapping Table */}
-            <div className="space-y-2 pt-2 border-t border-border/60">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                Department Acronym & Counter Registry
-              </h4>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                {[
-                  { name: "Legal", code: "LGL", count: "0482" },
-                  { name: "Procurement", code: "PRC", count: "0941" },
-                  { name: "Finance", code: "FIN", count: "0219" },
-                  { name: "Sales", code: "SLS", count: "0174" },
-                  { name: "HR Vault", code: "HRV", count: "0052" },
-                  { name: "Trademarks / IP", code: "IPR", count: "0088" },
-                ].map((dept) => (
-                  <div key={dept.code} className="p-2.5 rounded-md bg-muted/20 border border-border/60 text-xs">
-                    <div className="font-semibold text-foreground">{dept.name}</div>
-                    <div className="flex items-center justify-between mt-1 font-mono text-[11px]">
-                      <span className="text-primary font-bold">{dept.code}</span>
-                      <span className="text-muted-foreground">Seq #{dept.count}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <ToggleSwitch checked={includeDept} onChange={setIncludeDept} label="Include Department Code" />
             </div>
           </div>
-        </div>
-      )}
 
-      {/* =========================================================================
-          TAB 3: SECURITY CLEARANCE & RESTRICTED HR VAULT
-          ========================================================================= */}
-      {activeTab === "clearance" && (
-        <div className="space-y-4">
-          <div className="bg-card border border-border/70 rounded-lg p-4 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-border/60">
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-primary" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Role-Based Access Control (RBAC) & Clearance Matrix
-                </h3>
-              </div>
-              <span className="text-[11px] text-muted-foreground">Grounded in `core.ts` schema</span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="space-y-2 pt-3 border-t border-border">
+            <h3 className="text-[12px] font-semibold text-foreground">Department Counter Registry</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
               {[
-                {
-                  level: "Level 1",
-                  title: "Standard Viewer",
-                  desc: "Read-only access to standard published contract templates and general MSA playbooks.",
-                  users: 34,
-                  color: "border-border/60 bg-muted/20 text-muted-foreground",
-                  badge: "General Access",
-                },
-                {
-                  level: "Level 2",
-                  title: "Contract Drafter",
-                  desc: "Create new drafts, propose redlines in Collaborative Canvas, upload Word/PDF contracts.",
-                  users: 18,
-                  color: "border-primary/30 bg-primary/5 text-primary",
-                  badge: "Authoring Enabled",
-                },
-                {
-                  level: "Level 3",
-                  title: "Counsel / Signatory",
-                  desc: "Approve deviation flags, initiate sequential/parallel DocuSeal envelopes, sign up to KES 65,000,000.",
-                  users: 7,
-                  color: "border-secondary/30 bg-secondary/5 text-secondary",
-                  badge: "Execution Power",
-                },
-                {
-                  level: "Level 4",
-                  title: "Restricted HR & Board Vault",
-                  desc: "Exclusive cryptographic clearance to access executive compensation, non-competes, and board M&A records.",
-                  users: 3,
-                  color: "border-warning/40 bg-warning/5 text-warning-foreground",
-                  badge: "Top Clearance",
-                },
-              ].map((tier) => (
-                <div key={tier.level} className={cn("p-3.5 rounded-lg border space-y-2", tier.color)}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] font-bold">{tier.level}</span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-background/80 border border-current">
-                      {tier.badge}
-                    </span>
-                  </div>
-                  <div className="text-xs font-bold text-foreground">{tier.title}</div>
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">{tier.desc}</p>
-                  <div className="pt-2 flex items-center justify-between text-[11px] font-mono border-t border-border/40">
-                    <span className="text-muted-foreground">Active Seats:</span>
-                    <span className="font-bold text-foreground">{tier.users} Members</span>
+                { name: "Legal", code: "LGL", count: "0482" },
+                { name: "Procurement", code: "PRC", count: "0941" },
+                { name: "Finance", code: "FIN", count: "0219" },
+                { name: "Sales", code: "SLS", count: "0174" },
+                { name: "HR Vault", code: "HRV", count: "0052" },
+                { name: "IP & Trademarks", code: "IPR", count: "0088" },
+              ].map((dept) => (
+                <div key={dept.code} className="p-2.5 rounded-lg bg-muted/15 border border-border/70 text-[12px]">
+                  <div className="font-medium text-foreground truncate">{dept.name}</div>
+                  <div className="flex items-center justify-between mt-1 font-mono text-[11px]">
+                    <span className="text-primary font-semibold">{dept.code}</span>
+                    <span className="text-muted-foreground">#{dept.count}</span>
                   </div>
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
 
-            {/* HR Vault Policy Box */}
-            <div className="p-3.5 rounded-lg border border-warning/30 bg-warning/5 flex items-start gap-3">
-              <KeyRound className="w-4 h-4 text-warning-foreground shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs">
-                <span className="font-bold text-foreground">
-                  HR Employee Contract Shield Protocol
-                </span>
-                <p className="text-muted-foreground text-[11px] leading-relaxed">
-                  Agreements tagged under the <strong>Human Resources</strong> department automatically inherit Level 4 vault restrictions. Even internal Legal Counsel without explicit HR Security Clearance will see salary terms, benefits schedules, and bonus tiers redacted with cryptographic placeholders.
+      {/* TAB 4: CLEARANCE MATRIX */}
+      {activeTab === "clearance" && (
+        <div className="rounded-xl border border-border bg-card p-5 space-y-5 shadow-2xs">
+          <div className="pb-3 border-b border-border flex items-center justify-between">
+            <div>
+              <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
+                <Shield className="size-4 text-primary" />
+                <span>Security Clearance &amp; Vault Tiers</span>
+              </h2>
+              <p className="text-[11.5px] text-muted-foreground mt-0.5">
+                Four-tier clearance model governing agreement visibility and restricted vaults.
+              </p>
+            </div>
+            <Link href="/users/roles" className="text-[12px] font-medium text-primary hover:underline">
+              Configure Role Profiles →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {[
+              {
+                level: "Level 1",
+                title: "Standard Viewer",
+                desc: "Read-only access to published templates and standard commercial agreements.",
+                users: 34,
+                tone: "neutral" as const,
+              },
+              {
+                level: "Level 2",
+                title: "Contract Drafter",
+                desc: "Author drafts, propose redlines, and upload agreements for internal review.",
+                users: 18,
+                tone: "primary" as const,
+              },
+              {
+                level: "Level 3",
+                title: "Counsel / Signatory",
+                desc: "Approve deviations, dispatch signature envelopes, and execute up to DoA ceiling.",
+                users: 7,
+                tone: "success" as const,
+              },
+              {
+                level: "Level 4",
+                title: "Restricted HR & Board Vault",
+                desc: "Isolated clearance for executive compensation, non-competes, and M&A records.",
+                users: 3,
+                tone: "warning" as const,
+              },
+            ].map((tier) => (
+              <div key={tier.level} className="p-4 rounded-xl border border-border bg-muted/15 space-y-2.5 flex flex-col justify-between">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] font-semibold text-muted-foreground">{tier.level}</span>
+                    <StatusPill tone={tier.tone} label={`${tier.users} seats`} />
+                  </div>
+                  <div className="text-[13px] font-semibold text-foreground">{tier.title}</div>
+                  <p className="text-[11.5px] text-muted-foreground leading-relaxed">{tier.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="p-3.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.05] flex items-start gap-3">
+            <KeyRound className="size-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="text-[12px] font-semibold text-foreground">HR Contract Shield Protocol</div>
+              <p className="text-[11.5px] text-muted-foreground leading-relaxed">
+                Agreements assigned to Human Resources automatically inherit Level 4 vault isolation. Compensation and benefits schedules remain masked for non-cleared users.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: AI & OCR INTELLIGENCE */}
+      {activeTab === "intelligence" && (
+        <div className="rounded-xl border border-border bg-card p-5 space-y-5 shadow-2xs">
+          <div className="pb-3 border-b border-border">
+            <h2 className="text-[13.5px] font-semibold text-foreground flex items-center gap-2">
+              <Cpu className="size-4 text-primary" />
+              <span>Document Ingestion &amp; AI Intelligence</span>
+            </h2>
+            <p className="text-[11.5px] text-muted-foreground mt-0.5">
+              Tune OCR review thresholds, semantic search indexing, and default e-signature routing.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-[11.5px] font-medium text-foreground flex items-center justify-between">
+                  <span>OCR Confidence Review Cutoff</span>
+                  <span className="text-primary font-semibold tabular-nums">{ocrConfidenceThreshold}%</span>
+                </label>
+                <input
+                  type="range"
+                  min="70"
+                  max="98"
+                  step="1"
+                  value={ocrConfidenceThreshold}
+                  onChange={(e) => setOcrConfidenceThreshold(Number(e.target.value))}
+                  className="w-full accent-primary cursor-pointer"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Files extracted below {ocrConfidenceThreshold}% confidence route to manual review before indexing.
                 </p>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* =========================================================================
-          TAB 4: OCR & VECTOR INTELLIGENCE
-          ========================================================================= */}
-      {activeTab === "intelligence" && (
-        <div className="space-y-4">
-          <div className="bg-card border border-border/70 rounded-lg p-4 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-border/60">
-              <div className="flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-primary" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Document Ingestion & AI Engine Settings
-                </h3>
+              <div className="space-y-1.5">
+                <label className="text-[11.5px] font-medium text-foreground block">Default E-Signature Order</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    { id: "sequential" as const, title: "Sequential", sub: "Signer 1 → Signer 2 → Signer 3" },
+                    { id: "parallel" as const, title: "Parallel", sub: "Simultaneous signing invites" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSigningOrderDefault(opt.id)}
+                      className={cn(
+                        "p-3 rounded-lg border text-left transition-all",
+                        signingOrderDefault === opt.id
+                          ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30"
+                          : "border-border bg-background hover:bg-muted/30"
+                      )}
+                    >
+                      <div className="text-[12px] font-semibold text-foreground">{opt.title}</div>
+                      <div className="text-[10.5px] text-muted-foreground mt-0.5">{opt.sub}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <span className="text-[11px] text-muted-foreground">Paperless-ngx & pgvector</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-                    <span>OCR Confidence Review Cutoff</span>
-                    <span className="text-primary font-bold">{ocrConfidenceThreshold}%</span>
-                  </label>
-                  <input
-                    type="range"
-                    min="70"
-                    max="98"
-                    step="1"
-                    value={ocrConfidenceThreshold}
-                    onChange={(e) => setOcrConfidenceThreshold(Number(e.target.value))}
-                    className="w-full accent-primary cursor-pointer"
-                  />
-                  <p className="text-[10px] text-muted-foreground">
-                    Documents extracted with lower confidence than {ocrConfidenceThreshold}% are routed to the Parser & OCR review queue for manual bounding-box verification.
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-4 px-3.5 py-3 rounded-lg bg-muted/15 border border-border/80">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-[12px] font-medium text-foreground">Automatic Semantic Search Indexing</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Indexes uploaded contracts for instant natural-language queries in Mkataba AI.
                   </p>
                 </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-foreground">Default E-Signature Workflow</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => setSigningOrderDefault("sequential")}
-                      className={cn(
-                        "p-2.5 rounded-md border text-xs text-left transition-all",
-                        signingOrderDefault === "sequential"
-                          ? "border-primary bg-primary/10 font-bold text-foreground"
-                          : "border-border/60 bg-muted/20 text-muted-foreground"
-                      )}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span>Sequential</span>
-                        {signingOrderDefault === "sequential" && <Check className="w-3.5 h-3.5 text-primary" />}
-                      </div>
-                      <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
-                        Signer 1 ➔ Signer 2 ➔ Signer 3
-                      </div>
-                    </button>
-
-                    <button
-                      onClick={() => setSigningOrderDefault("parallel")}
-                      className={cn(
-                        "p-2.5 rounded-md border text-xs text-left transition-all",
-                        signingOrderDefault === "parallel"
-                          ? "border-primary bg-primary/10 font-bold text-foreground"
-                          : "border-border/60 bg-muted/20 text-muted-foreground"
-                      )}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span>Parallel / Random</span>
-                        {signingOrderDefault === "parallel" && <Check className="w-3.5 h-3.5 text-primary" />}
-                      </div>
-                      <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
-                        Simultaneous signing invites
-                      </div>
-                    </button>
-                  </div>
-                </div>
+                <ToggleSwitch
+                  checked={autoSemanticIndex}
+                  onChange={setAutoSemanticIndex}
+                  label="Automatic Semantic Search Indexing"
+                />
               </div>
 
-              <div className="space-y-3">
-                <div className="flex items-center justify-between p-3 rounded-md bg-muted/30 border border-border/50">
-                  <div className="space-y-0.5">
-                    <span className="text-xs font-semibold text-foreground">Automatic pgvector Semantic Indexing</span>
-                    <p className="text-[11px] text-muted-foreground">
-                      Embeds contracts with 1536-dimensional vectors for semantic search in Mkataba AI Copilot.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={autoIndexPgVector}
-                    onChange={(e) => setAutoIndexPgVector(e.target.checked)}
-                    className="w-4 h-4 accent-primary rounded cursor-pointer"
-                  />
+              <div className="flex items-center justify-between gap-4 px-3.5 py-3 rounded-lg bg-muted/15 border border-border/80">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-[12px] font-medium text-foreground">Automated Legal Clause Tagging</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Extracts governing law, liability caps, notice windows, and indemnity clauses automatically.
+                  </p>
                 </div>
-
-                <div className="flex items-center justify-between p-3 rounded-md bg-muted/30 border border-border/50">
-                  <div className="space-y-0.5">
-                    <span className="text-xs font-semibold text-foreground">Automated Legal Clause Tagging</span>
-                    <p className="text-[11px] text-muted-foreground">
-                      Extracts governing law, liability caps, notice windows, and indemnification caps automatically.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={autoTagClauses}
-                    onChange={(e) => setAutoTagClauses(e.target.checked)}
-                    className="w-4 h-4 accent-primary rounded cursor-pointer"
-                  />
-                </div>
+                <ToggleSwitch
+                  checked={autoTagClauses}
+                  onChange={setAutoTagClauses}
+                  label="Automated Legal Clause Tagging"
+                />
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* =========================================================================
-          TAB 5: CRYPTOGRAPHIC AUDIT TRAIL
-          ========================================================================= */}
+      {/* TAB 6: CRYPTOGRAPHIC AUDIT TRAIL */}
       {activeTab === "audit" && (
-        <div className="space-y-4">
-          <div className="bg-card border border-border/70 rounded-lg p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-border/60">
-              <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-primary" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Immutable Cryptographic Audit Trail
-                </h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md bg-muted hover:bg-muted/80 text-foreground transition-colors border border-border/60">
-                  <Download className="w-3.5 h-3.5 text-muted-foreground" />
-                  Export Audit CSV
-                </button>
-                <button className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md bg-muted hover:bg-muted/80 text-foreground transition-colors border border-border/60">
-                  <Download className="w-3.5 h-3.5 text-muted-foreground" />
-                  JSON Ledger
-                </button>
-              </div>
+        <div className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs">
+          <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
+              <Database className="size-4 text-primary" />
+              <span>Immutable Audit Trail</span>
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => notify("Audit trail CSV export started.", "success")}
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground transition-colors"
+              >
+                <Download className="size-3 text-muted-foreground" />
+                <span>Export CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => notify("JSON ledger snapshot exported.", "success")}
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground transition-colors"
+              >
+                <Download className="size-3 text-muted-foreground" />
+                <span>JSON Ledger</span>
+              </button>
             </div>
+          </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/40 text-muted-foreground font-semibold border-b border-border">
-                  <tr>
-                    <th className="px-3 py-2">Timestamp (UTC)</th>
-                    <th className="px-3 py-2">Actor</th>
-                    <th className="px-3 py-2">Category</th>
-                    <th className="px-3 py-2">Action Executed</th>
-                    <th className="px-3 py-2">Target Object</th>
-                    <th className="px-3 py-2 text-right">SHA-256 Hash</th>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12px] text-left">
+              <thead className="bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="px-4 py-2.5">Timestamp (UTC)</th>
+                  <th className="px-4 py-2.5">Actor</th>
+                  <th className="px-4 py-2.5">Category</th>
+                  <th className="px-4 py-2.5">Action</th>
+                  <th className="px-4 py-2.5">Target</th>
+                  <th className="px-4 py-2.5 text-right">Hash</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {AUDIT_LOGS.map((log) => (
+                  <tr key={log.id} className="hover:bg-muted/20 transition-colors">
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-muted-foreground">{log.timestamp}</td>
+                    <td className="px-4 py-2.5 font-medium text-foreground">{log.actor}</td>
+                    <td className="px-4 py-2.5">
+                      <StatusPill
+                        tone={
+                          log.category === "RETENTION"
+                            ? "primary"
+                            : log.category === "SECURITY"
+                              ? "warning"
+                              : log.category === "SERIALIZATION"
+                                ? "success"
+                                : "neutral"
+                        }
+                        label={log.category}
+                      />
+                    </td>
+                    <td className="px-4 py-2.5 text-foreground">{log.action}</td>
+                    <td className="px-4 py-2.5 font-mono text-[11.5px] text-foreground">{log.target}</td>
+                    <td className="px-4 py-2.5 text-right font-mono text-[11px] text-muted-foreground">{log.hash}</td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-border/50">
-                  {MOCK_AUDIT_LOGS.map((log) => (
-                    <tr key={log.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-3 py-2 font-mono text-muted-foreground">{log.timestamp}</td>
-                      <td className="px-3 py-2 font-semibold text-foreground">{log.actor}</td>
-                      <td className="px-3 py-2">
-                        <span className={cn(
-                          "px-2 py-0.5 rounded-full text-[10px] font-bold border",
-                          log.category === "RETENTION" && "bg-primary/10 text-primary border-primary/20",
-                          log.category === "SECURITY" && "bg-warning/10 text-warning-foreground border-warning/20",
-                          log.category === "SERIALIZATION" && "bg-secondary/10 text-secondary border-secondary/20",
-                          log.category === "OCR" && "bg-muted text-muted-foreground border-border"
-                        )}>
-                          {log.category}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-foreground">{log.action}</td>
-                      <td className="px-3 py-2 font-mono text-xs text-foreground">{log.target}</td>
-                      <td className="px-3 py-2 text-right font-mono text-[11px] text-muted-foreground">
-                        {log.hash}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

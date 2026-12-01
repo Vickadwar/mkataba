@@ -17,6 +17,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAppFeedback } from "@/components/ui/app-feedback";
 
 interface PermissionDef {
   key: string;
@@ -51,12 +52,11 @@ export default function RoleProfilesPage() {
   const [formPermissions, setFormPermissions] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
 
-  const [feedback, setFeedback] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
-
-  const showFeedback = (type: "success" | "error", text: string) => {
-    setFeedback({ type, text });
-    setTimeout(() => setFeedback(null), 4500);
-  };
+  const { notify, confirm } = useAppFeedback();
+  const showFeedback = React.useCallback(
+    (type: "success" | "error", text: string) => notify(text, type),
+    [notify]
+  );
 
   const fetchProfiles = React.useCallback(async () => {
     setLoading(true);
@@ -159,7 +159,14 @@ export default function RoleProfilesPage() {
   };
 
   const handleDelete = async (rp: RoleProfileItem) => {
-    if (!window.confirm(`Delete Role Profile "${rp.name}"? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: `Delete Role Profile "${rp.name}"?`,
+      description:
+        "This role profile will be permanently removed. Profiles currently assigned to users cannot be deleted.",
+      confirmLabel: "Delete Role Profile",
+      variant: "danger",
+    });
+    if (!ok) return;
     try {
       const res = await fetch(`/api/v1/role-profiles/${rp.id}`, { method: "DELETE" });
       const json = await res.json();
@@ -210,24 +217,6 @@ export default function RoleProfilesPage() {
           </button>
         )}
       </div>
-
-      {feedback && (
-        <div
-          className={cn(
-            "flex items-center gap-2 p-3 rounded-xl border text-xs font-bold",
-            feedback.type === "success"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-              : "border-destructive/30 bg-destructive/10 text-destructive"
-          )}
-        >
-          {feedback.type === "success" ? (
-            <CheckCircle2 className="size-4 shrink-0" />
-          ) : (
-            <AlertCircle className="size-4 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
-      )}
 
       {loading ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center text-xs text-muted-foreground">

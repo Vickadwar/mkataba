@@ -19,6 +19,7 @@ import {
   StatusPill,
 } from "@/components/ui/compact-primitives";
 import { ModernSelect } from "@/components/ui/modern-select";
+import { useAppFeedback } from "@/components/ui/app-feedback";
 
 export interface WorkflowStepConfig {
   order: number;
@@ -54,10 +55,10 @@ export function WorkflowsClient({
 }: {
   initialWorkflows: WorkflowRuleItem[];
 }) {
+  const { notify, confirm } = useAppFeedback();
   const [workflows, setWorkflows] = React.useState<WorkflowRuleItem[]>(initialWorkflows);
   const [selectedId, setSelectedId] = React.useState<string>(initialWorkflows[0]?.id || "");
   const [saving, setSaving] = React.useState(false);
-  const [toast, setToast] = React.useState<string | null>(null);
 
   const [newStepTitle, setNewStepTitle] = React.useState("");
   const [newStepRole, setNewStepRole] = React.useState("Head of Department (HOD)");
@@ -68,10 +69,7 @@ export function WorkflowsClient({
   const [newWfCategory, setNewWfCategory] = React.useState("Commercial Contracts");
   const [newWfDesc, setNewWfDesc] = React.useState("");
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3200);
-  };
+  const showToast = (msg: string) => notify(msg, "success");
 
   const selectedWf =
     workflows.find((w) => w.id === selectedId) || workflows[0] || null;
@@ -173,12 +171,19 @@ export function WorkflowsClient({
   };
 
   const handleDeleteWorkflow = async (wf: WorkflowRuleItem) => {
-    if (!window.confirm(`Delete workflow "${wf.name}"?`)) return;
+    const ok = await confirm({
+      title: `Delete workflow "${wf.name}"?`,
+      description:
+        "This approval pipeline will be permanently removed from your workspace. Existing active contracts keep their current stage assignments.",
+      confirmLabel: "Delete Workflow",
+      variant: "danger",
+    });
+    if (!ok) return;
     await fetch(`/api/v1/workflows/${encodeURIComponent(wf.id)}`, { method: "DELETE" });
     const next = workflows.filter((w) => w.id !== wf.id);
     setWorkflows(next);
     if (selectedId === wf.id) setSelectedId(next[0]?.id || "");
-    showToast("Workflow removed.");
+    showToast(`Workflow "${wf.name}" removed.`);
   };
 
   return (
@@ -211,13 +216,6 @@ export function WorkflowsClient({
           </>
         }
       />
-
-      {toast && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-medium text-emerald-700">
-          <CheckCircle2 className="size-3.5" />
-          <span>{toast}</span>
-        </div>
-      )}
 
       {/* Noviq Pill Switcher for Saved Workflows */}
       {workflows.length > 0 && (
