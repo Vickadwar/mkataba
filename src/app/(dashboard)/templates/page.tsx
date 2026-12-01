@@ -172,7 +172,7 @@ export default function TemplatesPage() {
         if (json?.success) {
           setCreatingNew(false);
           await loadTemplates();
-          showToast(`Saved template "${editName}" assigned to "${editContractType}" in PostgreSQL!`);
+          showToast(`Saved template "${editName}" assigned to "${editContractType}".`);
         }
       } else {
         await fetch(`/api/v1/templates/${encodeURIComponent(selectedTpl.id)}`, {
@@ -186,7 +186,7 @@ export default function TemplatesPage() {
           }),
         });
         await loadTemplates();
-        showToast(`Updated template "${editName}" in PostgreSQL!`);
+        showToast(`Updated template "${editName}".`);
       }
     } catch {
       showToast("Failed to save template.");

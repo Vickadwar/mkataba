@@ -252,7 +252,7 @@ export default function SettingsPage() {
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch {
-      setSaveError("Failed to save settings to PostgreSQL.");
+      setSaveError("Failed to save settings.");
     } finally {
       setSavingSettings(false);
     }

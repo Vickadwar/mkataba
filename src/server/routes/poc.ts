@@ -3264,8 +3264,8 @@ pocRouter.get('/workflows', async (c) => {
       id: wf.id,
       code: `WF-0${idx + 2}`,
       name: wf.name,
-      category: 'Database Configured Workflow',
-      description: wf.description || 'Configured corporate approval workflow in Supabase PostgreSQL.',
+      category: 'Configured Workflow',
+      description: wf.description || 'Configured corporate approval workflow.',
       spendThreshold: 'Enterprise Policy Rule',
       approvalType: 'sequential',
       active: wf.isActive,
@@ -3514,7 +3514,7 @@ pocRouter.get('/inbox', async (c) => {
           `${linkedAgr.renewalNoticeDays} Days Prior Written Notice Required`,
           `Expiration Date: ${linkedAgr.expirationDate}`,
         ],
-        justification: `Scheduled in PostgreSQL calendar_events for ${linkedAgr.counterpartyName}.`,
+        justification: `Scheduled in Contract Calendar for ${linkedAgr.counterpartyName}.`,
       });
     }
   }

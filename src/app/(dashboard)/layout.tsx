@@ -368,46 +368,41 @@ export default function DashboardLayout({
          ========================================================================= */}
       <aside
         className={cn(
-          "relative flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-300 z-30 shrink-0",
-          sidebarOpen ? "w-64" : "w-16",
+          "relative flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 z-30 shrink-0",
+          sidebarOpen ? "w-56" : "w-14",
           "hidden md:flex"
         )}
       >
-        {/* Workspace Switcher Header */}
-        <div className="flex h-14 items-center justify-between px-3 border-b border-sidebar-border">
+        {/* Workspace Header */}
+        <div className="flex h-12 items-center justify-between px-3 border-b border-sidebar-border">
           <Link
             href="/overview"
             className="flex items-center gap-2 overflow-hidden group"
           >
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-black text-sm shadow-xs transition-transform group-hover:scale-105">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs shadow-2xs transition-transform group-hover:scale-105">
               MK
             </div>
             {sidebarOpen && (
-              <div className="flex flex-col truncate">
-                <span className="text-xs font-bold tracking-tight text-sidebar-foreground truncate">
-                  Mkataba LegalOps
-                </span>
-                <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                  Global Enterprise <ChevronDown className="size-2.5 opacity-60" />
-                </span>
-              </div>
+              <span className="text-[14px] font-semibold tracking-tight text-foreground truncate">
+                Mkataba<span className="text-primary font-bold">.</span>
+              </span>
             )}
           </Link>
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="rounded p-1 hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground transition-colors"
+            className="rounded-md p-1 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
             title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
           >
             <SlidersHorizontal className="size-3.5" />
           </button>
         </div>
 
-        {/* Quick Action Button */}
+        {/* Compact Primary Action */}
         {sidebarOpen ? (
-          <div className="p-2.5">
+          <div className="px-3 pt-3 pb-1">
             <button
               onClick={() => router.push("/contracts/new")}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-xs hover:bg-primary/90 active:scale-[0.98] transition-all"
+              className="flex w-full h-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-primary-foreground shadow-2xs hover:bg-primary/90 active:scale-[0.99] transition-all"
             >
               <Plus className="size-3.5" />
               <span>New Contract</span>
@@ -417,7 +412,7 @@ export default function DashboardLayout({
           <div className="p-2 flex justify-center">
             <button
               onClick={() => router.push("/contracts/new")}
-              className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
+              className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90"
               title="New Contract"
             >
               <Plus className="size-3.5" />
@@ -546,8 +541,7 @@ export default function DashboardLayout({
          ========================================================================= */}
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         {/* Top Header Bar */}
-        {/* Top Header Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card/85 px-3 md:px-5 backdrop-blur-md z-20">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card px-3 md:px-5 z-20">
           <div className="flex items-center gap-3 min-w-0">
             {/* Mobile Menu Trigger */}
             <button
