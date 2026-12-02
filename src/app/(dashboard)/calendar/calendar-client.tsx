@@ -28,6 +28,7 @@ import {
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 import { ModernDatePicker } from "@/components/ui/modern-date-picker";
 import { useAppFeedback } from "@/components/ui/app-feedback";
+import { contractUrl } from "@/lib/clean-urls";
 import { cn } from "@/lib/utils";
 
 export interface CalendarMilestoneItem {
@@ -438,7 +439,7 @@ export function CalendarClient({
                                       label: "Open Agreement",
                                       description: evt.contractNumber || "View linked contract",
                                       icon: ArrowUpRight,
-                                      href: `/contracts/${evt.agreementId}`,
+                                      href: contractUrl({ id: evt.agreementId, contractNumber: evt.contractNumber }),
                                     },
                                   ]
                                 : []),
@@ -577,7 +578,7 @@ export function CalendarClient({
                       {dayEvents.slice(0, 2).map((evt) => (
                         <Link
                           key={evt.id}
-                          href={evt.agreementId ? `/contracts/${evt.agreementId}` : "#"}
+                          href={evt.agreementId ? contractUrl({ id: evt.agreementId, contractNumber: evt.contractNumber }) : "#"}
                           className="block rounded bg-indigo-50 text-indigo-700 px-1.5 py-0.5 text-[10.5px] font-medium truncate hover:bg-indigo-100"
                           title={evt.title}
                         >

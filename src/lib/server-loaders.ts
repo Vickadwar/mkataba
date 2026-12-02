@@ -13,6 +13,7 @@
 import { cookies } from 'next/headers';
 import { db } from '@/db';
 import * as schema from '@/db/schema';
+import { resolveCompanyUuid } from '@/lib/clean-url-resolver';
 import { and, asc, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
 import {
   ACTIVE_ENTITY_COOKIE,
@@ -604,18 +605,21 @@ export async function loadPartiesServerData() {
   };
 }
 
-export async function loadPartyDetailServerData(companyId: string) {
+export async function loadPartyDetailServerData(companyIdOrSlug: string) {
   const ctx = await getServerAuthContext();
+  const resolvedId = await resolveCompanyUuid(companyIdOrSlug);
+  if (!resolvedId) return null;
+
   const [compRows, compContacts, rawAgreements] = await Promise.all([
     db
       .select()
       .from(schema.companies)
-      .where(and(eq(schema.companies.id, companyId), isNull(schema.companies.deletedAt)))
+      .where(and(eq(schema.companies.id, resolvedId), isNull(schema.companies.deletedAt)))
       .limit(1),
     db
       .select()
       .from(schema.contacts)
-      .where(and(eq(schema.contacts.companyId, companyId), isNull(schema.contacts.deletedAt))),
+      .where(and(eq(schema.contacts.companyId, resolvedId), isNull(schema.contacts.deletedAt))),
     fetchAllAgreementsFromDb(),
   ]);
 

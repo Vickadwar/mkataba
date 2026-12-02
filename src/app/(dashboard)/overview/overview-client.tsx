@@ -31,6 +31,7 @@ import {
   type StatusTone,
 } from "@/components/ui/compact-primitives";
 import { cn } from "@/lib/utils";
+import { contractUrl } from "@/lib/clean-urls";
 
 interface OverviewMetrics {
   totalActiveContracts: number;
@@ -309,7 +310,7 @@ export function OverviewClient({
                 return (
                   <Link
                     key={agr.id}
-                    href={`/contracts/${agr.id}`}
+                    href={contractUrl(agr)}
                     className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-background/40 hover:bg-card hover:border-primary/30 px-3 py-2.5 transition-all group"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -374,7 +375,7 @@ export function OverviewClient({
               {metrics.upcomingCutoffs.map((c) => (
                 <Link
                   key={c.id}
-                  href={c.agreementId ? `/contracts/${c.agreementId}` : "/calendar"}
+                  href={c.agreementId ? contractUrl(c.agreementId) : "/calendar"}
                   className="block rounded-lg border border-border/80 bg-background/40 hover:bg-card hover:border-primary/30 p-2.5 transition-all space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">

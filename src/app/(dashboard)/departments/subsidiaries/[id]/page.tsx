@@ -43,6 +43,7 @@ import {
 } from "@/lib/mock-data";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 import { cn } from "@/lib/utils";
+import { contractUrl, departmentUrl, userUrl } from "@/lib/clean-urls";
 
 export default function SubsidiaryDetailPage() {
   const params = useParams();
@@ -287,7 +288,7 @@ export default function SubsidiaryDetailPage() {
 
           {subsidiary.managingDirectorId && (
             <Link
-              href={`/users/${subsidiary.managingDirectorId}`}
+              href={userUrl(subsidiary.managingDirectorId || "")}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary/80 transition-colors self-start sm:self-auto"
             >
               <span>View User Profile</span>
@@ -408,7 +409,7 @@ export default function SubsidiaryDetailPage() {
                   {filteredUsers.map((user) => (
                     <tr key={user.id} className="hover:bg-muted/30 transition-colors">
                       <td className="py-3 px-4">
-                        <Link href={`/users/${user.id}`} className="flex items-center gap-3 group">
+                        <Link href={userUrl(user)} className="flex items-center gap-3 group">
                           <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-xs group-hover:scale-105 transition-transform">
                             {user.name.substring(0, 2).toUpperCase()}
                           </div>
@@ -447,7 +448,7 @@ export default function SubsidiaryDetailPage() {
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-2">
                           <Link
-                            href={`/users/${user.id}`}
+                            href={userUrl(user)}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border/80 hover:bg-muted font-medium text-foreground text-[11px]"
                           >
                             <span>Profile</span>
@@ -542,7 +543,7 @@ export default function SubsidiaryDetailPage() {
 
                 <div className="pt-2 flex items-center justify-end">
                   <Link
-                    href={`/departments/${d.id}`}
+                    href={departmentUrl(d)}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                   >
                     <span>Manage Department</span>
@@ -594,7 +595,7 @@ export default function SubsidiaryDetailPage() {
                   {displayContracts.map((agr) => (
                     <tr key={agr.id} className="hover:bg-muted/30 transition-colors">
                       <td className="py-3 px-4">
-                        <Link href={`/contracts/${agr.id}`} className="group block space-y-0.5">
+                        <Link href={contractUrl(agr)} className="group block space-y-0.5">
                           <div className="font-mono text-[10px] text-muted-foreground font-semibold">
                             {agr.contractNumber}
                           </div>
@@ -619,7 +620,7 @@ export default function SubsidiaryDetailPage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <Link
-                          href={`/contracts/${agr.id}`}
+                          href={contractUrl(agr)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border/80 hover:bg-muted font-medium text-foreground text-[11px] transition-colors"
                         >
                           <span>Open</span>

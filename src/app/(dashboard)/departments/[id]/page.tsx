@@ -36,6 +36,7 @@ import {
   UnderlineTabs,
 } from "@/components/ui/compact-primitives";
 import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
+import { contractUrl, userUrl } from "@/lib/clean-urls";
 import { cn } from "@/lib/utils";
 
 const CROSS_SHARING_OPTIONS: SelectOption[] = [
@@ -383,7 +384,7 @@ export default function DepartmentDetailPage() {
                     <span>Head:</span>
                     {dept.headId ? (
                       <Link
-                        href={`/users/${dept.headId}`}
+                        href={userUrl(dept.headId)}
                         className="font-medium text-primary hover:underline inline-flex items-center gap-1"
                       >
                         <span>{dept.headName}</span>
@@ -685,7 +686,7 @@ export default function DepartmentDetailPage() {
                   </div>
                   {dept.headId && (
                     <Link
-                      href={`/users/${dept.headId}`}
+                      href={userUrl(dept.headId)}
                       className="text-[11px] font-medium text-primary hover:underline shrink-0"
                     >
                       Profile
@@ -955,7 +956,7 @@ export default function DepartmentDetailPage() {
                   {displayMembers.map((member) => (
                     <tr key={member.id} className="hover:bg-muted/25 transition-colors">
                       <td className="py-2.5 px-4">
-                        <Link href={`/users/${member.id}`} className="flex items-center gap-2.5 group">
+                        <Link href={userUrl(member)} className="flex items-center gap-2.5 group">
                           <div className="size-7 rounded-full bg-primary/10 text-primary font-semibold flex items-center justify-center text-[11px] shrink-0">
                             {String(member.name || "U").slice(0, 2).toUpperCase()}
                           </div>
@@ -990,7 +991,7 @@ export default function DepartmentDetailPage() {
                       </td>
                       <td className="py-2.5 px-4 text-right">
                         <Link
-                          href={`/users/${member.id}`}
+                          href={userUrl(member)}
                           className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary hover:underline"
                         >
                           <span>Manage</span>
@@ -1053,7 +1054,7 @@ export default function DepartmentDetailPage() {
                   {departmentContracts.map((agr) => (
                     <tr key={agr.id} className="hover:bg-muted/25 transition-colors">
                       <td className="py-2.5 px-4">
-                        <Link href={`/contracts/${agr.id}`} className="group block">
+                        <Link href={contractUrl(agr)} className="group block">
                           <div className="font-mono text-[10.5px] text-muted-foreground">{agr.contractNumber}</div>
                           <div className="font-medium text-foreground group-hover:text-primary transition-colors truncate max-w-xs">
                             {agr.title}
@@ -1084,7 +1085,7 @@ export default function DepartmentDetailPage() {
                       </td>
                       <td className="py-2.5 px-4 text-right">
                         <Link
-                          href={`/contracts/${agr.id}`}
+                          href={contractUrl(agr)}
                           className="inline-flex items-center gap-1 text-[11.5px] font-medium text-primary hover:underline"
                         >
                           <span>Open</span>

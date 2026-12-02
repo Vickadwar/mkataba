@@ -62,6 +62,7 @@ import {
   IngestionQueueItem,
 } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { contractUrl } from "@/lib/clean-urls";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 
 type IngestionActiveTab = "queue" | "upload" | "requisition";
@@ -244,7 +245,7 @@ export default function IngestionPage() {
       const json = await res.json();
       setPromotingContract(false);
       if (json?.success && json.data?.id) {
-        router.push(`/contracts/${json.data.id}`);
+        router.push(contractUrl(json.data));
         return;
       }
     } catch {

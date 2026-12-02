@@ -20,6 +20,7 @@ import {
   UnderlineTabs,
   StatusPill,
 } from "@/components/ui/compact-primitives";
+import { contractUrl } from "@/lib/clean-urls";
 
 interface PartyDetailProps {
   initialData: {
@@ -210,7 +211,7 @@ export function PartyDetailClient({ initialData }: PartyDetailProps) {
               {agreements.map((agr) => (
                 <Link
                   key={agr.id}
-                  href={`/contracts/${agr.id}`}
+                  href={contractUrl(agr)}
                   className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">

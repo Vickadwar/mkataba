@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
+import { partyUrl } from "@/lib/clean-urls";
 
 const ENTITY_TYPE_OPTIONS: SelectOption[] = [
   { value: "private_limited", label: "Private Limited Company (Ltd)" },
@@ -182,7 +183,7 @@ export default function NewCounterpartyPage() {
       setSubmitting(false);
       if (json?.success && json.data?.id) {
         notify(`Counterparty "${formData.name.trim()}" onboarded successfully.`, "success");
-        router.push(`/parties/${json.data.id}`);
+        router.push(partyUrl({ id: json.data.id, name: formData.name }));
         return;
       }
       notify(json?.error?.message || "Could not create counterparty.", "error");

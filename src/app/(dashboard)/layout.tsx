@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { ModernSelect } from "@/components/ui/modern-select";
 import { ModernDatePicker } from "@/components/ui/modern-date-picker";
 import { MkatabaLogo } from "@/components/ui/mkataba-logo";
+import { contractUrl } from "@/lib/clean-urls";
 import { AppFeedbackProvider } from "@/components/ui/app-feedback";
 
 /**
@@ -272,7 +273,7 @@ export default function DashboardLayout({
       if (json?.success && json.agreement?.id) {
         setUploadModalOpen(false);
         setSelectedUploadFile(null);
-        router.push(`/contracts/${json.agreement.id}?tab=document_viewer`);
+        router.push(`${contractUrl(json.agreement)}?tab=document_viewer`);
         return;
       } else {
         setUploadError(json?.error?.message || "Failed to upload document.");
@@ -697,7 +698,7 @@ export default function DashboardLayout({
                         liveNotifications.slice(0, 4).map((notif) => (
                           <Link
                             key={notif.id}
-                            href={notif.agreementId ? `/contracts/${notif.agreementId}` : "/inbox"}
+                            href={notif.agreementId ? contractUrl(notif.agreementId) : "/inbox"}
                             onClick={() => setNotificationsOpen(false)}
                             className="block rounded-lg border border-border bg-muted/30 hover:bg-muted/60 p-2.5 text-xs transition-colors"
                           >

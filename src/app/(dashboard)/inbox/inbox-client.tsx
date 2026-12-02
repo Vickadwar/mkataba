@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/compact-primitives";
 import { cn } from "@/lib/utils";
 import { useAppFeedback } from "@/components/ui/app-feedback";
+import { contractUrl } from "@/lib/clean-urls";
 
 export interface InboxApprovalItem {
   id: string;
@@ -300,7 +301,7 @@ export function InboxClient({ initialItems }: { initialItems: InboxApprovalItem[
 
                 {selectedItem.agreementId && (
                   <Link
-                    href={`/contracts/${selectedItem.agreementId}`}
+                    href={contractUrl({ id: selectedItem.agreementId, contractNumber: selectedItem.contractId })}
                     className="inline-flex items-center gap-1 h-8 rounded-lg border border-border bg-background px-2.5 text-[12px] font-medium text-foreground hover:bg-muted shrink-0"
                   >
                     <span>Open Contract</span>

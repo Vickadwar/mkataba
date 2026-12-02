@@ -17,6 +17,7 @@ import {
   UnderlineTabs,
   StatusPill,
 } from "@/components/ui/compact-primitives";
+import { departmentUrl } from "@/lib/clean-urls";
 
 export interface OrgDeptRow {
   id: string;
@@ -172,7 +173,7 @@ export function DepartmentsClient({
                 filteredDepts.map((dept) => (
                   <tr
                     key={dept.id}
-                    onClick={() => router.push(`/departments/${dept.id}`)}
+                    onClick={() => router.push(departmentUrl(dept))}
                     className="hover:bg-muted/30 cursor-pointer transition-colors group"
                   >
                     <td className="px-4 py-2.5">

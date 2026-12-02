@@ -18,6 +18,7 @@ import {
   type StatusTone,
 } from "@/components/ui/compact-primitives";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { partyUrl } from "@/lib/clean-urls";
 import { useAppFeedback } from "@/components/ui/app-feedback";
 
 export interface PartySummaryRow {
@@ -174,7 +175,7 @@ export function PartiesClient({
                   return (
                     <tr
                       key={party.id}
-                      onClick={() => router.push(`/parties/${party.id}`)}
+                      onClick={() => router.push(partyUrl(party))}
                       className="hover:bg-muted/30 cursor-pointer transition-colors group"
                     >
                       <td className="px-4 py-2.5 max-w-[240px]">

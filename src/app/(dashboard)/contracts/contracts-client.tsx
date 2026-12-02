@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/compact-primitives";
 import { cn } from "@/lib/utils";
 import { useAppFeedback } from "@/components/ui/app-feedback";
+import { contractUrl } from "@/lib/clean-urls";
 
 const SORT_OPTIONS: SelectOption[] = [
   { value: "date", label: "Newest Effective" },
@@ -325,7 +326,7 @@ export function ContractsClient({
                     return (
                       <tr
                         key={agr.id}
-                        onClick={() => router.push(`/contracts/${agr.id}`)}
+                        onClick={() => router.push(contractUrl(agr))}
                         className="hover:bg-muted/30 cursor-pointer transition-colors group"
                       >
                         <td className="px-4 py-2.5 max-w-[280px]">
@@ -410,7 +411,7 @@ export function ContractsClient({
                     {colItems.map((agr) => (
                       <div
                         key={agr.id}
-                        onClick={() => router.push(`/contracts/${agr.id}`)}
+                        onClick={() => router.push(contractUrl(agr))}
                         className="rounded-lg border border-border bg-card p-2.5 hover:border-primary/40 cursor-pointer transition-all space-y-1 shadow-2xs"
                       >
                         <div className="text-[10.5px] font-mono text-primary">{agr.contractNumber}</div>
@@ -440,7 +441,7 @@ export function ContractsClient({
               return (
                 <div
                   key={agr.id}
-                  onClick={() => router.push(`/contracts/${agr.id}`)}
+                  onClick={() => router.push(contractUrl(agr))}
                   className="rounded-xl border border-border bg-card p-3.5 hover:border-primary/40 cursor-pointer transition-all space-y-2.5 shadow-2xs"
                 >
                   <div className="flex items-center justify-between gap-2">

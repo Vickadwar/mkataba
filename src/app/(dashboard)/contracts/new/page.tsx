@@ -30,6 +30,7 @@ import {
 } from "@/lib/mock-data";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 import { ModernDatePicker } from "@/components/ui/modern-date-picker";
+import { contractUrl } from "@/lib/clean-urls";
 import { ContractWysiwygEditor } from "@/components/ui/contract-wysiwyg-editor";
 import { cn } from "@/lib/utils";
 
@@ -317,7 +318,7 @@ export default function NewContractPage() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // 2. Fetch Real DB Departments (with Naming Series & Next Sequence), Subsidiaries (with Currency), & Users
     fetch("/api/v1/organization")
@@ -335,7 +336,7 @@ export default function NewContractPage() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // 3. Fetch Workflows
     fetch("/api/v1/workflows")
@@ -345,7 +346,7 @@ export default function NewContractPage() {
           setDbWorkflows(json.data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // 4. Fetch Contract Templates Assigned to Contract Types
     fetch("/api/v1/templates")
@@ -355,7 +356,7 @@ export default function NewContractPage() {
           setDbTemplates(json.data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const interpolateTemplateHtml = React.useCallback(
@@ -492,8 +493,8 @@ export default function NewContractPage() {
       ...(linkedSub && !prev.subsidiaryId
         ? { subsidiaryId: linkedSub.id, currency: linkedSub.currency }
         : !prev.currency && matchedDept?.currency
-        ? { currency: matchedDept.currency }
-        : {}),
+          ? { currency: matchedDept.currency }
+          : {}),
     }));
   };
 
@@ -517,8 +518,8 @@ export default function NewContractPage() {
       signatoryName: primarySig
         ? `${primarySig.name} (${primarySig.title})`
         : matchedParty
-        ? `${matchedParty.name} Authorized Signatory`
-        : "",
+          ? `${matchedParty.name} Authorized Signatory`
+          : "",
       signatoryEmail: primarySig?.email || matchedParty?.email || "",
     }));
   };
@@ -764,12 +765,17 @@ export default function NewContractPage() {
         } catch {
           // Ignore
         }
+        const targetContractUrl = contractUrl({
+          id: json.data.id,
+          contractNumber: json.data.contractNumber || formData.contractNumber,
+          title: formData.title,
+        });
         if (openInAuthoringStudio) {
           router.push(`/authoring?id=${json.data.id}`);
         } else if (isExec) {
-          router.push(`/contracts/${json.data.id}?tab=document_viewer`);
+          router.push(`${targetContractUrl}?tab=document_viewer`);
         } else {
-          router.push(`/contracts/${json.data.id}`);
+          router.push(targetContractUrl);
         }
         return;
       }
@@ -845,8 +851,8 @@ export default function NewContractPage() {
             {submitting
               ? "Saving..."
               : initiationMode === "executed"
-              ? "Archive Signed Contract"
-              : "Save & Route for Review"}
+                ? "Archive Signed Contract"
+                : "Save & Route for Review"}
           </button>
         </div>
       </div>
@@ -967,8 +973,8 @@ export default function NewContractPage() {
               {parsingFile
                 ? "Parsing document & uploading to vault..."
                 : formData.uploadedFileName
-                ? `Uploaded: ${formData.uploadedFileName}`
-                : "Click here to choose a .PDF or .DOCX file from your computer"}
+                  ? `Uploaded: ${formData.uploadedFileName}`
+                  : "Click here to choose a .PDF or .DOCX file from your computer"}
             </div>
             {parseFeedback && (
               <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
@@ -1184,8 +1190,8 @@ export default function NewContractPage() {
               {submitting
                 ? "Saving..."
                 : initiationMode === "executed"
-                ? "Save Active Contract & View Document →"
-                : "Create Contract & Open Dossier →"}
+                  ? "Save Active Contract & View Document →"
+                  : "Create Contract & Open Dossier →"}
             </button>
           </div>
         </div>
@@ -1206,8 +1212,8 @@ export default function NewContractPage() {
                 isActive
                   ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                   : isCompleted
-                  ? "hover:bg-muted text-foreground"
-                  : "text-muted-foreground hover:text-foreground opacity-80"
+                    ? "hover:bg-muted text-foreground"
+                    : "text-muted-foreground hover:text-foreground opacity-80"
               )}
             >
               <div
@@ -1216,8 +1222,8 @@ export default function NewContractPage() {
                   isActive
                     ? "bg-white/20 text-white"
                     : isCompleted
-                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                    : "bg-muted text-muted-foreground"
+                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                      : "bg-muted text-muted-foreground"
                 )}
               >
                 {isCompleted ? <Check className="size-3.5" /> : s.id}
@@ -1766,8 +1772,8 @@ export default function NewContractPage() {
                     {parsingFile
                       ? "Parsing..."
                       : formData.uploadedFileName
-                      ? `Uploaded: ${formData.uploadedFileName}`
-                      : "Upload .DOCX / .PDF"}
+                        ? `Uploaded: ${formData.uploadedFileName}`
+                        : "Upload .DOCX / .PDF"}
                   </span>
                 </button>
 

@@ -18,6 +18,7 @@ import {
   MetricStrip,
   StatusPill,
 } from "@/components/ui/compact-primitives";
+import { userUrl } from "@/lib/clean-urls";
 
 export interface DbUserRow {
   id: string;
@@ -200,7 +201,7 @@ export function UsersClient({ initialUsers }: { initialUsers: DbUserRow[] }) {
                 paginated.map((u) => (
                   <tr
                     key={u.id}
-                    onClick={() => router.push(`/users/${u.id}`)}
+                    onClick={() => router.push(userUrl(u))}
                     className="hover:bg-muted/30 cursor-pointer transition-colors group"
                   >
                     <td className="px-4 py-2.5 max-w-[240px]">

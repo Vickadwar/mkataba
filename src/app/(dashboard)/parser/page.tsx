@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { MOCK_OCR_PARSED_DOCS, OCRParsedDocument } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { contractUrl } from "@/lib/clean-urls";
 
 export default function ParserPage() {
   const router = useRouter();
@@ -178,7 +179,7 @@ export default function ParserPage() {
       const json = await res.json();
       setPromoting(false);
       if (json?.success && json.data?.id) {
-        router.push(`/contracts/${json.data.id}`);
+        router.push(contractUrl(json.data));
         return;
       }
     } catch {

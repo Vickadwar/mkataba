@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/compact-primitives";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 import { useAppFeedback } from "@/components/ui/app-feedback";
+import { contractUrl } from "@/lib/clean-urls";
 import { cn } from "@/lib/utils";
 
 export interface SignatureEnvelopeItem {
@@ -543,7 +544,7 @@ export function SignaturesClient({
               </button>
               {drawerEnvelope.agreementId && (
                 <Link
-                  href={`/contracts/${drawerEnvelope.agreementId}`}
+                  href={contractUrl({ id: drawerEnvelope.agreementId, contractNumber: drawerEnvelope.contractNumber })}
                   className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-primary px-3.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
                 >
                   <span>Open Full Contract</span>

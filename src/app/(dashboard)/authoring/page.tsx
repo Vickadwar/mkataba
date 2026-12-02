@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { MOCK_COLLABORATIVE_DRAFTS, CollaborativeDraft } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { contractUrl } from "@/lib/clean-urls";
 
 export default function AuthoringPage() {
   const router = useRouter();
@@ -199,7 +200,7 @@ export default function AuthoringPage() {
           }),
         });
         setRouting(false);
-        router.push(`/contracts/${activeDraft.id}`);
+        router.push(contractUrl(activeDraft));
         return;
       }
 
@@ -219,7 +220,7 @@ export default function AuthoringPage() {
       const json = await res.json();
       setRouting(false);
       if (json?.success && json.data?.id) {
-        router.push(`/contracts/${json.data.id}`);
+        router.push(contractUrl(json.data));
         return;
       }
     } catch {
@@ -253,7 +254,7 @@ export default function AuthoringPage() {
           <Link
             href={
               !activeDraft.id.startsWith("drf-")
-                ? `/contracts/${activeDraft.id}`
+                ? contractUrl(activeDraft)
                 : "/contracts"
             }
             className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground mb-1"

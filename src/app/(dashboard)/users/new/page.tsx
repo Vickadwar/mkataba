@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
 import { cn } from "@/lib/utils";
+import { userUrl } from "@/lib/clean-urls";
 
 interface DeptOption {
   id: string;
@@ -365,7 +366,7 @@ export default function ProvisionNewUserPage() {
             </button>
             <button
               type="button"
-              onClick={() => router.push(`/users/${createdSummary.id}`)}
+              onClick={() => router.push(userUrl(createdSummary.id))}
               className="rounded-xl bg-primary px-5 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90"
             >
               View User Profile →

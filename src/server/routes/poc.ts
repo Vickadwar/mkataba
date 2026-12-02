@@ -36,6 +36,7 @@ import { parseUploadedContractDocument } from '@/lib/document-parser';
 import { uploadContractFileToStorage } from '@/lib/supabase-admin';
 import { db } from '@/db';
 import * as schema from '@/db/schema';
+import { parseCleanParam } from '@/lib/clean-urls';
 import { eq, and, desc, isNull, asc } from 'drizzle-orm';
 import { resolveEffectiveEntityId } from '../middleware/auth-guard';
 
@@ -541,10 +542,16 @@ pocRouter.get('/contracts', async (c) => {
 });
 
 pocRouter.get('/contracts/:id', async (c) => {
-  const id = c.req.param('id');
+  const rawId = c.req.param('id');
+  const parsed = parseCleanParam(rawId);
   const lockedEntityId = c.get('allowedEntityId');
   const agreements = await fetchAllAgreementsFromDb();
-  const found = agreements.find((a) => a.id === id || a.contractNumber === id);
+  const found = agreements.find(
+    (a) =>
+      a.id === parsed.raw ||
+      a.contractNumber.toLowerCase() === parsed.codeOrSlug.toLowerCase() ||
+      (parsed.hexPrefix !== null && a.id.toLowerCase().startsWith(`${parsed.hexPrefix}-`))
+  );
 
   if (!found) {
     return c.json(
@@ -1816,7 +1823,8 @@ pocRouter.get('/parties', async (c) => {
 });
 
 pocRouter.get('/parties/:id', async (c) => {
-  const id = c.req.param('id');
+  const rawId = c.req.param('id');
+  const parsed = parseCleanParam(rawId);
   const [allCompanies, allContacts, allAgreements] = await Promise.all([
     db
       .select()
@@ -1827,7 +1835,11 @@ pocRouter.get('/parties/:id', async (c) => {
   ]);
 
   const comp =
-    allCompanies.find((item) => item.id === id) ||
+    allCompanies.find(
+      (item) =>
+        item.id === parsed.raw ||
+        (parsed.hexPrefix !== null && item.id.toLowerCase().startsWith(`${parsed.hexPrefix}-`))
+    ) ||
     allCompanies.find((item) => !item.isInternalEntity) ||
     allCompanies[0];
 
@@ -2513,7 +2525,8 @@ pocRouter.get('/organization', async (c) => {
 });
 
 pocRouter.get('/departments/:id', async (c) => {
-  const id = c.req.param('id');
+  const rawId = c.req.param('id');
+  const parsed = parseCleanParam(rawId);
   const org = await getOrCreateRootOrganization();
   const [dbDepts, dbTeams, dbSubs, dbUsers, allAgreements, deptProfiles] =
     await Promise.all([
@@ -2536,7 +2549,13 @@ pocRouter.get('/departments/:id', async (c) => {
       getDepartmentProfilesMap(org.id),
     ]);
 
-  const targetDept = dbDepts.find((d) => d.id === id) || dbDepts[0];
+  const targetDept =
+    dbDepts.find(
+      (d) =>
+        d.id === parsed.raw ||
+        (parsed.hexPrefix !== null && d.id.toLowerCase().startsWith(`${parsed.hexPrefix}-`)) ||
+        String(deptProfiles[d.id]?.code || '').toLowerCase() === parsed.codeOrSlug.toLowerCase()
+    ) || dbDepts[0];
   if (!targetDept) {
     return c.json(
       { success: false, error: { message: 'Department not found in database.' } },

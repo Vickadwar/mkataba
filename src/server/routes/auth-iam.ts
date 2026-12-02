@@ -48,6 +48,7 @@ import {
   parseDeviceLabel,
   recordIsoAuditEvent,
 } from '@/lib/iso-audit';
+import { resolveUserUuid } from '@/lib/clean-url-resolver';
 
 export const authIamRouter = new Hono<AppBindings>();
 
@@ -616,22 +617,22 @@ authIamRouter.get('/auth/me', requireAuth, async (c) => {
   // Fetch all active internal operating entities (subsidiaries)
   const internalEntities = org
     ? await db
-        .select({
-          id: schema.companies.id,
-          name: schema.companies.name,
-          legalName: schema.companies.legalName,
-          currencyCode: schema.companies.currencyCode,
-          taxPin: schema.companies.taxPin,
-          registrationNumber: schema.companies.registrationNumber,
-        })
-        .from(schema.companies)
-        .where(
-          and(
-            eq(schema.companies.organizationId, org.id),
-            eq(schema.companies.isInternalEntity, true),
-            isNull(schema.companies.deletedAt)
-          )
+      .select({
+        id: schema.companies.id,
+        name: schema.companies.name,
+        legalName: schema.companies.legalName,
+        currencyCode: schema.companies.currencyCode,
+        taxPin: schema.companies.taxPin,
+        registrationNumber: schema.companies.registrationNumber,
+      })
+      .from(schema.companies)
+      .where(
+        and(
+          eq(schema.companies.organizationId, org.id),
+          eq(schema.companies.isInternalEntity, true),
+          isNull(schema.companies.deletedAt)
         )
+      )
     : [];
 
   const availableEntities = allowedEntityId
@@ -663,12 +664,12 @@ authIamRouter.get('/auth/me', requireAuth, async (c) => {
       },
       holdingOrganization: org
         ? {
-            id: org.id,
-            name: org.name,
-            legalName: org.legalName || org.name,
-            defaultCurrencyCode: org.defaultCurrencyCode || 'USD',
-            countryCode: org.countryCode || 'KE',
-          }
+          id: org.id,
+          name: org.name,
+          legalName: org.legalName || org.name,
+          defaultCurrencyCode: org.defaultCurrencyCode || 'USD',
+          countryCode: org.countryCode || 'KE',
+        }
         : null,
       entityScope: {
         type: allowedEntityId ? 'entity' : 'overall',
@@ -1960,7 +1961,10 @@ authIamRouter.post('/users', requirePermission('users.manage'), async (c) => {
 });
 
 authIamRouter.get('/users/:id', requireAuth, async (c) => {
-  const id = c.req.param('id');
+  const id = await resolveUserUuid(c.req.param('id'));
+  if (!id) {
+    return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found.' } }, 404);
+  }
   const org = await getRootOrganization(c.get('organizationId'));
   if (!org) {
     return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 500);
@@ -2055,7 +2059,10 @@ authIamRouter.get('/users/:id', requireAuth, async (c) => {
 
 authIamRouter.patch('/users/:id', requirePermission('users.manage'), async (c) => {
   try {
-    const id = c.req.param('id');
+    const id = await resolveUserUuid(c.req.param('id'));
+    if (!id) {
+      return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found.' } }, 404);
+    }
     const org = await getRootOrganization(c.get('organizationId'));
     if (!org) {
       return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 500);
@@ -2172,7 +2179,10 @@ authIamRouter.patch('/users/:id', requirePermission('users.manage'), async (c) =
 // Safe Delete User (Only allowed if ZERO linked transactions; otherwise must disable)
 authIamRouter.delete('/users/:id', requirePermission('users.manage'), async (c) => {
   try {
-    const id = c.req.param('id');
+    const id = await resolveUserUuid(c.req.param('id'));
+    if (!id) {
+      return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found.' } }, 404);
+    }
     const currentUser = c.get('user')!;
     const org = await getRootOrganization(c.get('organizationId'));
     if (!org) {
@@ -2269,7 +2279,10 @@ authIamRouter.delete('/users/:id', requirePermission('users.manage'), async (c) 
 // Admin-only Password Reset for Existing Users
 authIamRouter.post('/users/:id/reset-password', requirePermission('users.reset_password'), async (c) => {
   try {
-    const id = c.req.param('id');
+    const id = await resolveUserUuid(c.req.param('id'));
+    if (!id) {
+      return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found.' } }, 404);
+    }
     const org = await getRootOrganization(c.get('organizationId'));
     if (!org) {
       return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 500);
@@ -2374,7 +2387,10 @@ authIamRouter.post('/users/:id/reset-password', requirePermission('users.reset_p
 
 // Active Session Revocation (single or all)
 authIamRouter.delete('/users/:id/sessions/:sessionId', requireAuth, async (c) => {
-  const id = c.req.param('id');
+  const id = await resolveUserUuid(c.req.param('id'));
+  if (!id) {
+    return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found.' } }, 404);
+  }
   const sessionId = c.req.param('sessionId');
   const currentUser = c.get('user')!;
 
@@ -2391,7 +2407,10 @@ authIamRouter.delete('/users/:id/sessions/:sessionId', requireAuth, async (c) =>
 });
 
 authIamRouter.delete('/users/:id/sessions', requireAuth, async (c) => {
-  const id = c.req.param('id');
+  const id = await resolveUserUuid(c.req.param('id'));
+  if (!id) {
+    return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found.' } }, 404);
+  }
   const currentUser = c.get('user')!;
 
   if (currentUser.id !== id && !c.get('isAdmin')) {
@@ -3067,13 +3086,13 @@ authIamRouter.get('/settings/audit-logs', requireAuth, async (c) => {
     const integrityHash =
       String(
         iso.integrityHash ||
-          computeAuditHash({
-            id: row.id,
-            action: row.action,
-            entityType: row.entityType,
-            entityId: row.entityId,
-            createdAt: row.createdAt,
-          })
+        computeAuditHash({
+          id: row.id,
+          action: row.action,
+          entityType: row.entityType,
+          entityId: row.entityId,
+          createdAt: row.createdAt,
+        })
       );
 
     return {
