@@ -8,6 +8,7 @@
  */
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -316,101 +317,167 @@ export function ActionDropdown({
   label = "Quick Tools",
   items,
   icon: TriggerIcon,
+  compact = false,
 }: {
   label?: string;
   items: ActionDropdownItem[];
   icon?: React.ElementType;
+  compact?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = React.useState(false);
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = React.useState<{
+    top: number;
+    left: number;
+    openUpward: boolean;
+  }>({ top: 0, left: 0, openUpward: false });
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const updatePos = React.useCallback(() => {
+    if (!buttonRef.current) return;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const menuWidth = 232;
+    const approxHeight = Math.min(300, items.length * 46 + 16);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < approxHeight && rect.top > approxHeight;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = openUpward ? rect.top - 6 : rect.bottom + 6;
+    setCoords({ top, left, openUpward });
+  }, [items.length]);
 
   React.useEffect(() => {
     if (!open) return;
+    updatePos();
     const onOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (
+        buttonRef.current &&
+        !buttonRef.current.contains(target) &&
+        menuRef.current &&
+        !menuRef.current.contains(target)
+      ) {
+        setOpen(false);
+      }
     };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("scroll", updatePos, true);
+    window.addEventListener("resize", updatePos);
     document.addEventListener("mousedown", onOutside);
-    return () => document.removeEventListener("mousedown", onOutside);
-  }, [open]);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      window.removeEventListener("scroll", updatePos, true);
+      window.removeEventListener("resize", updatePos);
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [open, updatePos]);
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative inline-block">
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:bg-muted/60 transition-colors shadow-[0_1px_2px_rgba(16,24,40,0.03)] whitespace-nowrap"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-lg border border-border bg-card font-medium text-foreground hover:bg-muted/60 transition-colors shadow-[0_1px_2px_rgba(16,24,40,0.03)] whitespace-nowrap",
+          compact ? "h-7 px-2.5 text-[11px]" : "h-8 px-3 text-[12px]"
+        )}
       >
         {TriggerIcon && <TriggerIcon className="size-3.5 text-muted-foreground" />}
         <span>{label}</span>
         <ChevronDown
           className={cn(
-            "size-3.5 text-muted-foreground transition-transform",
+            "size-3 text-muted-foreground transition-transform",
             open && "rotate-180"
           )}
         />
       </button>
 
-      {open && (
-        <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-border bg-card p-1.5 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100">
-          {items.map((item) => {
-            const Icon = item.icon;
-            const inner = (
-              <>
-                {Icon && (
-                  <Icon
-                    className={cn(
-                      "size-3.5 shrink-0 mt-0.5",
-                      item.danger ? "text-destructive" : "text-primary"
-                    )}
-                  />
-                )}
-                <div className="min-w-0">
-                  <div
-                    className={cn(
-                      "text-[12px] font-medium leading-tight",
-                      item.danger ? "text-destructive" : "text-foreground"
-                    )}
-                  >
-                    {item.label}
-                  </div>
-                  {item.description && (
-                    <div className="text-[10.5px] text-muted-foreground mt-0.5 leading-snug">
-                      {item.description}
-                    </div>
+      {mounted &&
+        open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              top: coords.top,
+              left: coords.left,
+              width: 232,
+              transform: coords.openUpward ? "translateY(-100%)" : undefined,
+            }}
+            className="rounded-xl border border-border bg-card p-1.5 shadow-xl z-[9999] animate-in fade-in zoom-in-95 duration-100"
+          >
+            {items.map((item) => {
+              const Icon = item.icon;
+              const inner = (
+                <>
+                  {Icon && (
+                    <Icon
+                      className={cn(
+                        "size-3.5 shrink-0 mt-0.5",
+                        item.danger ? "text-destructive" : "text-primary"
+                      )}
+                    />
                   )}
-                </div>
-              </>
-            );
+                  <div className="min-w-0">
+                    <div
+                      className={cn(
+                        "text-[12px] font-medium leading-tight",
+                        item.danger ? "text-destructive" : "text-foreground"
+                      )}
+                    >
+                      {item.label}
+                    </div>
+                    {item.description && (
+                      <div className="text-[10.5px] text-muted-foreground mt-0.5 leading-snug">
+                        {item.description}
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
 
-            if (item.href) {
+              if (item.href) {
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 hover:bg-muted/70 transition-colors"
+                  >
+                    {inner}
+                  </Link>
+                );
+              }
+
               return (
-                <Link
+                <button
                   key={item.label}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 hover:bg-muted/70 transition-colors"
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    item.onClick?.();
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted/70 transition-colors"
                 >
                   {inner}
-                </Link>
+                </button>
               );
-            }
-
-            return (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  item.onClick?.();
-                }}
-                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted/70 transition-colors"
-              >
-                {inner}
-              </button>
-            );
-          })}
-        </div>
-      )}
+            })}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

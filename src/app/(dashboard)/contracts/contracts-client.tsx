@@ -79,7 +79,7 @@ export function ContractsClient({
   const [selectedStatus, setSelectedStatus] = React.useState("ALL");
   const [selectedType, setSelectedType] = React.useState("ALL");
   const [sortBy, setSortBy] = React.useState<"date" | "value" | "risk">("date");
-  const [maskFinancials, setMaskFinancials] = React.useState(false);
+  const [maskFinancials, setMaskFinancials] = React.useState(true);
   const [currentPage, setCurrentPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(10);
 

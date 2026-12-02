@@ -15,6 +15,8 @@ import {
   Share2,
   Search,
   Check,
+  RotateCcw,
+  Trash2,
 } from "lucide-react";
 import {
   PageHeader,
@@ -84,7 +86,7 @@ export function CalendarClient({
     departments: { id: string; name: string }[];
   };
 }) {
-  const { notify } = useAppFeedback();
+  const { notify, confirm } = useAppFeedback();
   const [events, setEvents] = React.useState<CalendarMilestoneItem[]>(initialData.events);
   const [viewMode, setViewMode] = React.useState<"month" | "agenda">("agenda");
   const [selectedType, setSelectedType] = React.useState("ALL");
@@ -157,18 +159,44 @@ export function CalendarClient({
     notify("Calendar exported (.ics).", "success");
   };
 
-  const handleComplete = async (evt: CalendarMilestoneItem) => {
+  const handleToggleStatus = async (evt: CalendarMilestoneItem) => {
+    const nextStatus = evt.status === "completed" ? "pending" : "completed";
     setEvents((prev) =>
-      prev.map((e) => (e.id === evt.id ? { ...e, status: "completed", urgency: "normal" } : e))
+      prev.map((e) =>
+        e.id === evt.id ? { ...e, status: nextStatus, urgency: "normal" } : e
+      )
     );
     if (!evt.id.startsWith("cutoff-")) {
       await fetch(`/api/v1/calendar/${encodeURIComponent(evt.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "completed" }),
+        body: JSON.stringify({ status: nextStatus }),
       }).catch(() => {});
     }
-    notify("Milestone marked as completed.", "success");
+    notify(
+      nextStatus === "completed"
+        ? "Milestone marked as completed."
+        : "Milestone reopened as scheduled.",
+      "success"
+    );
+  };
+
+  const handleDeleteMilestone = async (evt: CalendarMilestoneItem) => {
+    const ok = await confirm({
+      title: `Remove "${evt.title}"?`,
+      description:
+        "This scheduled milestone will be removed from the obligations calendar.",
+      confirmLabel: "Remove Milestone",
+      variant: "danger",
+    });
+    if (!ok) return;
+    if (!evt.id.startsWith("cutoff-")) {
+      await fetch(`/api/v1/calendar/${encodeURIComponent(evt.id)}`, {
+        method: "DELETE",
+      }).catch(() => {});
+    }
+    setEvents((prev) => prev.filter((e) => e.id !== evt.id));
+    notify("Milestone removed from calendar.", "info");
   };
 
   const handleCreateMilestone = async (e: React.FormEvent) => {
@@ -400,28 +428,47 @@ export function CalendarClient({
                         </td>
 
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {!isDone && (
-                              <button
-                                type="button"
-                                onClick={() => handleComplete(evt)}
-                                className="inline-flex items-center gap-1 h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground hover:bg-muted"
-                                title="Mark Completed"
-                              >
-                                <Check className="size-3 text-emerald-600" />
-                                <span>Done</span>
-                              </button>
-                            )}
-                            {evt.agreementId && (
-                              <Link
-                                href={`/contracts/${evt.agreementId}`}
-                                className="inline-flex items-center gap-1 h-7 rounded-md border border-border bg-card px-2 text-[11px] font-medium text-primary hover:bg-primary/5"
-                              >
-                                <span>Open</span>
-                                <ArrowUpRight className="size-3" />
-                              </Link>
-                            )}
-                          </div>
+                          <ActionDropdown
+                            compact
+                            label="Actions"
+                            items={[
+                              ...(evt.agreementId
+                                ? [
+                                    {
+                                      label: "Open Agreement",
+                                      description: evt.contractNumber || "View linked contract",
+                                      icon: ArrowUpRight,
+                                      href: `/contracts/${evt.agreementId}`,
+                                    },
+                                  ]
+                                : []),
+                              {
+                                label: isDone ? "Reopen Milestone" : "Mark Completed",
+                                description: isDone
+                                  ? "Return milestone to scheduled queue"
+                                  : "Confirm obligation has been fulfilled",
+                                icon: isDone ? RotateCcw : Check,
+                                onClick: () => handleToggleStatus(evt),
+                              },
+                              {
+                                label: "Copy Milestone Details",
+                                description: `${evt.date} · ${evt.contractNumber}`,
+                                icon: Copy,
+                                onClick: () => {
+                                  navigator.clipboard.writeText(
+                                    `${evt.date} — ${evt.title} (${evt.contractNumber || evt.counterparty})`
+                                  );
+                                  notify("Milestone details copied.", "info");
+                                },
+                              },
+                              {
+                                label: "Remove Milestone",
+                                icon: Trash2,
+                                danger: true,
+                                onClick: () => handleDeleteMilestone(evt),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );

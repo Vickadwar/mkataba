@@ -1010,36 +1010,42 @@ function ContractDetailContent() {
                 })}
               </div>
 
-              {/* Per-Document Download Governance Toggle */}
-              <div className="rounded-xl border border-border bg-muted/20 p-3 flex items-center justify-between gap-2 text-xs">
-                <div className="space-y-0.5">
-                  <div className="font-semibold text-foreground flex items-center gap-1.5">
+              {/* Per-Document Download Governance Toggle Switch */}
+              <div
+                className={cn(
+                  "rounded-xl border p-3.5 flex items-center justify-between gap-3 text-xs transition-colors",
+                  isDownloadAllowed
+                    ? "border-primary/25 bg-primary/[0.03]"
+                    : "border-border bg-muted/30"
+                )}
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className="font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
                     {isDownloadAllowed ? (
-                      <Unlock className="size-3.5 text-emerald-600" />
+                      <Unlock className="size-3.5 text-primary shrink-0" />
                     ) : (
-                      <Lock className="size-3.5 text-amber-600" />
+                      <Lock className="size-3.5 text-muted-foreground shrink-0" />
                     )}
-                    <span>Document Download Permission</span>
+                    <span>Document Downloads</span>
+                    <StatusPill
+                      label={isDownloadAllowed ? "Active" : "Disabled"}
+                      tone={isDownloadAllowed ? "success" : "neutral"}
+                    />
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground leading-snug">
                     {isDownloadAllowed
-                      ? "Users can download this document in-app."
-                      : "Downloading is currently restricted for this document."}
+                      ? "Authorized users can download this agreement file."
+                      : "Downloading is currently locked for this document."}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleToggleDownloadPermission}
+                <ToggleSwitch
+                  checked={isDownloadAllowed}
                   disabled={togglingDownload}
-                  className={cn(
-                    "rounded-lg px-2.5 py-1 text-xs font-semibold border transition-colors shrink-0",
-                    isDownloadAllowed
-                      ? "border-border bg-background text-foreground hover:bg-muted"
-                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                  )}
-                >
-                  {isDownloadAllowed ? "Disable" : "Enable"}
-                </button>
+                  onChange={() => {
+                    void handleToggleDownloadPermission();
+                  }}
+                  label="Toggle document download permission"
+                />
               </div>
 
               <button
@@ -1167,32 +1173,32 @@ function ContractDetailContent() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground">Liability Cap</label>
-                  <input
-                    type="text"
+                  <label className="text-[11.5px] font-medium text-foreground block">Liability Cap</label>
+                  <textarea
+                    rows={2}
                     value={editLiabilityCap}
                     onChange={(e) => setEditLiabilityCap(e.target.value)}
-                    className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-[12px] leading-snug text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold text-foreground">Payment Terms</label>
-                  <input
-                    type="text"
+                  <label className="text-[11.5px] font-medium text-foreground block">Payment Terms</label>
+                  <textarea
+                    rows={2}
                     value={editPaymentTerms}
                     onChange={(e) => setEditPaymentTerms(e.target.value)}
-                    className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-[12px] leading-snug text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-foreground">Governing Law</label>
-                  <input
-                    type="text"
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="text-[11.5px] font-medium text-foreground block">Governing Law &amp; Jurisdiction</label>
+                  <textarea
+                    rows={2}
                     value={editGoverningLaw}
                     onChange={(e) => setEditGoverningLaw(e.target.value)}
-                    className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium"
+                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-[12px] leading-snug text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
               </div>
@@ -1468,51 +1474,63 @@ function ContractDetailContent() {
                 Core Legal Architecture &amp; Risk Guardrails
               </h2>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-medium">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
                 <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-1">
-                  <span className="text-muted-foreground font-semibold">
+                  <span className="text-[11px] font-medium text-muted-foreground">
                     Liability Cap Ceiling
                   </span>
-                  <div className="font-bold text-foreground text-sm">
+                  <div className="font-semibold text-foreground text-[12.5px] leading-snug whitespace-normal break-words">
                     {agreement.clausesSummary.liabilityCap}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground leading-snug">
                     Matches standard corporate safe harbor of 1x to 2x trailing 12-month fees.
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-1">
-                  <span className="text-muted-foreground font-semibold">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Payment Terms &amp; Settlement
+                  </span>
+                  <div className="font-semibold text-foreground text-[12.5px] leading-snug whitespace-normal break-words">
+                    {agreement.clausesSummary.paymentTerms}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-snug">
+                    Standard invoicing and disbursement schedule linked to this contract.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">
                     Indemnification Scope
                   </span>
-                  <div className="font-bold text-foreground text-sm">
+                  <div className="font-semibold text-foreground text-[12.5px] leading-snug whitespace-normal break-words">
                     {agreement.clausesSummary.indemnity}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground leading-snug">
                     Bilateral IP defense obligations with standard notice requirements.
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-1">
-                  <span className="text-muted-foreground font-semibold">
+                  <span className="text-[11px] font-medium text-muted-foreground">
                     Termination for Convenience
                   </span>
-                  <div className="font-bold text-foreground text-sm">
+                  <div className="font-semibold text-foreground text-[12.5px] leading-snug whitespace-normal break-words">
                     {agreement.clausesSummary.terminationNotice}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground leading-snug">
                     Requires written notice before automated contract renewal triggers.
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-1">
-                  <span className="text-muted-foreground font-semibold">
-                    Governing Law Jurisdiction
+                <div className="md:col-span-2 p-3.5 rounded-xl border border-border bg-muted/20 space-y-1">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Governing Law &amp; Jurisdiction
                   </span>
-                  <div className="font-bold text-foreground text-sm">
+                  <div className="font-semibold text-foreground text-[12.5px] leading-snug whitespace-normal break-words">
                     {agreement.governingLaw}
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground leading-snug">
                     Disputes settled via expedited arbitration under designated commercial court rules.
                   </p>
                 </div>

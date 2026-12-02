@@ -228,8 +228,8 @@ export function InboxClient({ initialItems }: { initialItems: InboxApprovalItem[
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Left 5 cols: Compact Floating Row-Cards */}
-          <div className="lg:col-span-5 space-y-2 max-h-[calc(100vh-220px)] overflow-y-auto pr-0.5">
+          {/* Left 5 cols: Compact Floating Row-Cards with clean scrollbar spacing */}
+          <div className="lg:col-span-5 space-y-2.5 max-h-[calc(100vh-220px)] overflow-y-auto pr-3 py-0.5">
             {filteredItems.map((item) => {
               const isSelected = selectedItem?.id === item.id;
               const statusPill = getStatusPillProps(item.status);

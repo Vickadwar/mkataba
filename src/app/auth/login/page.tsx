@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { MkatabaLogo } from "@/components/ui/mkataba-logo";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Mail,
@@ -90,13 +91,8 @@ function LoginContent() {
       {/* Left Side: Minimalist Clean White Form */}
       <div className="flex flex-col justify-between p-6 sm:p-10 lg:p-14 bg-white">
         <header className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-white font-black text-sm shadow-xs transition-transform group-hover:scale-105">
-              MK
-            </div>
-            <span className="text-xl font-bold tracking-tight text-slate-900">
-              Mkataba<span className="text-primary font-black">.</span>
-            </span>
+          <Link href="/" className="flex items-center">
+            <MkatabaLogo size="lg" />
           </Link>
         </header>
 

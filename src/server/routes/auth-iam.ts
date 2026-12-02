@@ -43,6 +43,11 @@ import {
   requirePermission,
   resolveUserSecurityContext,
 } from '../middleware/auth-guard';
+import {
+  computeAuditHash,
+  parseDeviceLabel,
+  recordIsoAuditEvent,
+} from '@/lib/iso-audit';
 
 export const authIamRouter = new Hono<AppBindings>();
 
@@ -328,22 +333,28 @@ async function writeAuditLog(params: {
   action: string;
   resourceType?: string;
   resourceId?: string;
+  resourceLabel?: string;
+  outcome?: 'SUCCESS' | 'FAILURE' | 'DENIED';
   details?: Record<string, unknown>;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
   ipAddress?: string | null;
+  userAgent?: string | null;
 }) {
-  try {
-    await db.insert(schema.auditLogs).values({
-      organizationId: params.organizationId,
-      userId: params.userId || null,
-      action: params.action,
-      entityType: params.resourceType || 'auth',
-      entityId: params.resourceId || null,
-      metadata: params.details || {},
-      ipAddress: params.ipAddress || null,
-    } as any);
-  } catch {
-    // Audit logging should never crash a valid transaction
-  }
+  await recordIsoAuditEvent({
+    organizationId: params.organizationId,
+    userId: params.userId || null,
+    action: params.action,
+    resourceType: params.resourceType || 'auth',
+    resourceId: params.resourceId || null,
+    resourceLabel: params.resourceLabel || null,
+    outcome: params.outcome || 'SUCCESS',
+    details: params.details || {},
+    before: params.before || null,
+    after: params.after || null,
+    ipAddress: params.ipAddress || null,
+    userAgent: params.userAgent || null,
+  });
 }
 
 async function checkTrustedDevice(userId: string, cookieHeader: string | undefined): Promise<boolean> {
@@ -2406,60 +2417,29 @@ authIamRouter.get('/settings/security', requireAuth, async (c) => {
     return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 404);
   }
 
-  const [{ policy, allowEmailInvitations, twoFactorPolicy }, dbCountries, dbInternalCompanies] =
+  const [{ policy, allowEmailInvitations, twoFactorPolicy }, dbCurrencies] =
     await Promise.all([
       getOrCreateSecurityPolicy(org.id),
       db
-        .select({
-          code: schema.countries.currencyCode,
-          countryName: schema.countries.name,
-        })
-        .from(schema.countries)
-        .where(eq(schema.countries.isActive, true)),
-      db
-        .select({
-          code: schema.companies.currencyCode,
-        })
-        .from(schema.companies)
-        .where(and(eq(schema.companies.organizationId, org.id), isNull(schema.companies.deletedAt))),
+        .select()
+        .from(schema.currencies)
+        .where(eq(schema.currencies.isActive, true)),
     ]);
 
-  const currencyLabelMap: Record<string, string> = {
-    KES: 'Kenyan Shilling',
-    UGX: 'Ugandan Shilling',
-    TZS: 'Tanzanian Shilling',
-    RWF: 'Rwandan Franc',
-    USD: 'US Dollar',
-    EUR: 'Euro',
-    GBP: 'British Pound',
-    ZAR: 'South African Rand',
-  };
+  const fallbackCurrencies = [
+    { code: 'KES', name: 'Kenyan Shilling', symbol: 'KSh', decimalPlaces: 2, isBaseCurrency: false, isActive: true },
+    { code: 'USD', name: 'US Dollar', symbol: '$', decimalPlaces: 2, isBaseCurrency: true, isActive: true },
+    { code: 'UGX', name: 'Ugandan Shilling', symbol: 'USh', decimalPlaces: 0, isBaseCurrency: false, isActive: true },
+    { code: 'TZS', name: 'Tanzanian Shilling', symbol: 'TSh', decimalPlaces: 0, isBaseCurrency: false, isActive: true },
+    { code: 'RWF', name: 'Rwandan Franc', symbol: 'FRw', decimalPlaces: 0, isBaseCurrency: false, isActive: true },
+    { code: 'EUR', name: 'Euro', symbol: '€', decimalPlaces: 2, isBaseCurrency: false, isActive: true },
+    { code: 'GBP', name: 'British Pound', symbol: '£', decimalPlaces: 2, isBaseCurrency: false, isActive: true },
+  ];
 
-  const currencySet = new Map<string, string>();
-  for (const row of dbCountries) {
-    if (row.code) {
-      const upper = row.code.toUpperCase();
-      currencySet.set(upper, currencyLabelMap[upper] || `${row.countryName} Currency`);
-    }
-  }
-  for (const row of dbInternalCompanies) {
-    if (row.code) {
-      const upper = row.code.toUpperCase();
-      if (!currencySet.has(upper)) {
-        currencySet.set(upper, currencyLabelMap[upper] || upper);
-      }
-    }
-  }
-  if (org.defaultCurrencyCode) {
-    const upper = org.defaultCurrencyCode.toUpperCase();
-    if (!currencySet.has(upper)) {
-      currencySet.set(upper, currencyLabelMap[upper] || upper);
-    }
-  }
-
-  const availableCurrencies = Array.from(currencySet.entries())
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([code, name]) => ({ code, label: `${code} — ${name}` }));
+  const currencyRows = dbCurrencies.length > 0 ? dbCurrencies : fallbackCurrencies;
+  const availableCurrencies = [...currencyRows]
+    .sort((a, b) => a.code.localeCompare(b.code))
+    .map((c) => ({ code: c.code, label: `${c.code} — ${c.name}` }));
 
   return c.json({
     success: true,
@@ -2570,4 +2550,594 @@ authIamRouter.patch('/settings/security', requirePermission('settings.manage'), 
 // Quick helper endpoint for generating a strong temporary password on demand
 authIamRouter.get('/auth/generate-password', requireAdmin, (c) => {
   return c.json({ success: true, password: generateTemporaryPassword(14) });
+});
+
+// ============================================================================
+// 7. PLATFORM CURRENCIES & EXCHANGE RATES CRUD (/api/v1/settings/currencies)
+// ============================================================================
+
+const DEFAULT_CURRENCIES = [
+  { code: 'USD', name: 'US Dollar', symbol: '$', decimalPlaces: 2, isBaseCurrency: true, isActive: true, rate: '1.000000' },
+  { code: 'KES', name: 'Kenyan Shilling', symbol: 'KSh', decimalPlaces: 2, isBaseCurrency: false, isActive: true, rate: '129.500000' },
+  { code: 'UGX', name: 'Ugandan Shilling', symbol: 'USh', decimalPlaces: 0, isBaseCurrency: false, isActive: true, rate: '3720.000000' },
+  { code: 'TZS', name: 'Tanzanian Shilling', symbol: 'TSh', decimalPlaces: 0, isBaseCurrency: false, isActive: true, rate: '2640.000000' },
+  { code: 'RWF', name: 'Rwandan Franc', symbol: 'FRw', decimalPlaces: 0, isBaseCurrency: false, isActive: true, rate: '1360.000000' },
+  { code: 'EUR', name: 'Euro', symbol: '€', decimalPlaces: 2, isBaseCurrency: false, isActive: true, rate: '0.920000' },
+  { code: 'GBP', name: 'British Pound', symbol: '£', decimalPlaces: 2, isBaseCurrency: false, isActive: true, rate: '0.790000' },
+];
+
+async function ensureSeedCurrencies() {
+  const existing = await db.select().from(schema.currencies);
+  if (existing.length > 0) return existing;
+  for (const item of DEFAULT_CURRENCIES) {
+    await db
+      .insert(schema.currencies)
+      .values({
+        code: item.code,
+        name: item.name,
+        symbol: item.symbol,
+        decimalPlaces: item.decimalPlaces,
+        isBaseCurrency: item.isBaseCurrency,
+        isActive: item.isActive,
+      })
+      .onConflictDoNothing();
+  }
+  return db.select().from(schema.currencies);
+}
+
+authIamRouter.get('/settings/currencies', requireAuth, async (c) => {
+  const rows = await ensureSeedCurrencies();
+  const rates = await db
+    .select()
+    .from(schema.exchangeRates)
+    .orderBy(desc(schema.exchangeRates.effectiveDate));
+
+  const latestRateByTarget = new Map<string, { rate: string; source: string; effectiveDate: Date }>();
+  for (const r of rates) {
+    if (!latestRateByTarget.has(r.targetCurrency)) {
+      latestRateByTarget.set(r.targetCurrency, {
+        rate: String(r.rate),
+        source: r.source,
+        effectiveDate: r.effectiveDate,
+      });
+    }
+  }
+
+  const base = rows.find((r) => r.isBaseCurrency)?.code || 'USD';
+  const data = [...rows]
+    .sort((a, b) => (a.isBaseCurrency ? -1 : b.isBaseCurrency ? 1 : a.code.localeCompare(b.code)))
+    .map((row) => {
+      const rateInfo = latestRateByTarget.get(row.code);
+      const defaultRate = DEFAULT_CURRENCIES.find((d) => d.code === row.code)?.rate || '1.000000';
+      return {
+        code: row.code,
+        name: row.name,
+        symbol: row.symbol,
+        decimalPlaces: row.decimalPlaces,
+        isBaseCurrency: row.isBaseCurrency,
+        isActive: row.isActive,
+        exchangeRate: row.isBaseCurrency ? '1.00' : Number(rateInfo?.rate || defaultRate).toString(),
+        rateSource: rateInfo?.source || 'corporate_treasury',
+        updatedAt: row.updatedAt,
+      };
+    });
+
+  return c.json({ success: true, baseCurrency: base, data });
+});
+
+authIamRouter.post('/settings/currencies', requirePermission('settings.manage'), async (c) => {
+  try {
+    const org = await getRootOrganization(c.get('organizationId'));
+    const body = await c.req.json();
+    const code = String(body.code || '').trim().toUpperCase();
+    const name = String(body.name || '').trim();
+    const symbol = String(body.symbol || '').trim();
+    const decimalPlaces = Math.max(0, Math.min(4, Number(body.decimalPlaces ?? 2)));
+    const isBaseCurrency = Boolean(body.isBaseCurrency);
+    const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
+    const exchangeRate = Number(body.exchangeRate || 1);
+
+    if (!/^[A-Z]{3}$/.test(code) || !name || !symbol) {
+      return c.json(
+        { success: false, error: { code: 'VALIDATION_ERROR', message: 'Valid 3-letter ISO code, name, and symbol are required.' } },
+        400
+      );
+    }
+
+    if (isBaseCurrency) {
+      await db.update(schema.currencies).set({ isBaseCurrency: false, updatedAt: new Date() });
+    }
+
+    const [created] = await db
+      .insert(schema.currencies)
+      .values({ code, name, symbol, decimalPlaces, isBaseCurrency, isActive })
+      .onConflictDoUpdate({
+        target: schema.currencies.code,
+        set: { name, symbol, decimalPlaces, isBaseCurrency, isActive, updatedAt: new Date() },
+      })
+      .returning();
+
+    const allCurrencies = await db.select().from(schema.currencies);
+    const baseCode = allCurrencies.find((r) => r.isBaseCurrency)?.code || 'USD';
+    if (exchangeRate > 0 && org) {
+      await db.insert(schema.exchangeRates).values({
+        organizationId: org.id,
+        baseCurrency: baseCode,
+        targetCurrency: code,
+        rate: exchangeRate.toFixed(6),
+        source: 'admin_configured',
+      });
+    }
+
+    if (org) {
+      await writeAuditLog({
+        organizationId: org.id,
+        userId: c.get('user')?.id,
+        action: 'CURRENCY_CONFIGURED',
+        resourceType: 'currency',
+        resourceLabel: `${code} — ${name}`,
+        after: { code, name, symbol, decimalPlaces, isBaseCurrency, isActive, exchangeRate },
+        ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1',
+        userAgent: c.req.header('user-agent') || '',
+      });
+    }
+
+    return c.json({ success: true, data: created }, 201);
+  } catch (error: any) {
+    return c.json(
+      { success: false, error: { code: 'CURRENCY_CREATE_FAILED', message: error.message } },
+      400
+    );
+  }
+});
+
+authIamRouter.patch('/settings/currencies/:code', requirePermission('settings.manage'), async (c) => {
+  try {
+    const org = await getRootOrganization(c.get('organizationId'));
+    const code = c.req.param('code').toUpperCase();
+    const [existing] = await db
+      .select()
+      .from(schema.currencies)
+      .where(eq(schema.currencies.code, code))
+      .limit(1);
+
+    if (!existing) {
+      return c.json({ success: false, error: { code: 'NOT_FOUND', message: `Currency ${code} not found.` } }, 404);
+    }
+
+    const body = await c.req.json();
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (body.name !== undefined) updates.name = String(body.name).trim();
+    if (body.symbol !== undefined) updates.symbol = String(body.symbol).trim();
+    if (body.decimalPlaces !== undefined) updates.decimalPlaces = Math.max(0, Math.min(4, Number(body.decimalPlaces)));
+    if (body.isActive !== undefined) updates.isActive = Boolean(body.isActive);
+    if (body.isBaseCurrency !== undefined) {
+      const nextBase = Boolean(body.isBaseCurrency);
+      if (nextBase) {
+        await db.update(schema.currencies).set({ isBaseCurrency: false, updatedAt: new Date() });
+      }
+      updates.isBaseCurrency = nextBase;
+    }
+
+    const [updated] = await db
+      .update(schema.currencies)
+      .set(updates)
+      .where(eq(schema.currencies.code, code))
+      .returning();
+
+    if (body.exchangeRate !== undefined && Number(body.exchangeRate) > 0 && org) {
+      const allCurrencies = await db.select().from(schema.currencies);
+      const baseCode = allCurrencies.find((r) => r.isBaseCurrency)?.code || 'USD';
+      await db.insert(schema.exchangeRates).values({
+        organizationId: org.id,
+        baseCurrency: baseCode,
+        targetCurrency: code,
+        rate: Number(body.exchangeRate).toFixed(6),
+        source: 'admin_configured',
+      });
+    }
+
+    if (org) {
+      await writeAuditLog({
+        organizationId: org.id,
+        userId: c.get('user')?.id,
+        action: 'CURRENCY_UPDATED',
+        resourceType: 'currency',
+        resourceLabel: `${code} — ${updated.name}`,
+        before: {
+          name: existing.name,
+          symbol: existing.symbol,
+          decimalPlaces: existing.decimalPlaces,
+          isBaseCurrency: existing.isBaseCurrency,
+          isActive: existing.isActive,
+        },
+        after: {
+          name: updated.name,
+          symbol: updated.symbol,
+          decimalPlaces: updated.decimalPlaces,
+          isBaseCurrency: updated.isBaseCurrency,
+          isActive: updated.isActive,
+          exchangeRate: body.exchangeRate,
+        },
+        ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1',
+        userAgent: c.req.header('user-agent') || '',
+      });
+    }
+
+    return c.json({ success: true, data: updated });
+  } catch (error: any) {
+    return c.json(
+      { success: false, error: { code: 'CURRENCY_UPDATE_FAILED', message: error.message } },
+      400
+    );
+  }
+});
+
+authIamRouter.delete('/settings/currencies/:code', requirePermission('settings.manage'), async (c) => {
+  try {
+    const org = await getRootOrganization(c.get('organizationId'));
+    const code = c.req.param('code').toUpperCase();
+    const [existing] = await db
+      .select()
+      .from(schema.currencies)
+      .where(eq(schema.currencies.code, code))
+      .limit(1);
+
+    if (!existing) {
+      return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Currency not found.' } }, 404);
+    }
+    if (existing.isBaseCurrency) {
+      return c.json(
+        { success: false, error: { code: 'CANNOT_DELETE_BASE', message: 'Cannot delete the active base currency. Assign another base currency first.' } },
+        400
+      );
+    }
+
+    await db.delete(schema.currencies).where(eq(schema.currencies.code, code));
+
+    if (org) {
+      await writeAuditLog({
+        organizationId: org.id,
+        userId: c.get('user')?.id,
+        action: 'CURRENCY_DELETED',
+        resourceType: 'currency',
+        resourceLabel: `${code} — ${existing.name}`,
+        before: { code: existing.code, name: existing.name, symbol: existing.symbol },
+        ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1',
+        userAgent: c.req.header('user-agent') || '',
+      });
+    }
+
+    return c.json({ success: true });
+  } catch (error: any) {
+    return c.json(
+      { success: false, error: { code: 'CURRENCY_DELETE_FAILED', message: error.message } },
+      400
+    );
+  }
+});
+
+// ============================================================================
+// 8. PLATFORM ENTITIES CONFIGURATION (/api/v1/settings/entities)
+// ============================================================================
+
+authIamRouter.get('/settings/entities', requireAuth, async (c) => {
+  const org = await getRootOrganization(c.get('organizationId'));
+  if (!org) {
+    return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 404);
+  }
+
+  const [entities, countries] = await Promise.all([
+    db
+      .select()
+      .from(schema.companies)
+      .where(
+        and(
+          eq(schema.companies.organizationId, org.id),
+          eq(schema.companies.isInternalEntity, true),
+          isNull(schema.companies.deletedAt)
+        )
+      )
+      .orderBy(schema.companies.name),
+    db.select().from(schema.countries).where(eq(schema.countries.isActive, true)),
+  ]);
+
+  const countryById = new Map(countries.map((ct) => [ct.id, ct]));
+
+  const data = entities.map((e) => {
+    const ct = e.incorporationCountryId ? countryById.get(e.incorporationCountryId) : null;
+    return {
+      id: e.id,
+      name: e.name,
+      legalName: e.legalName,
+      registrationNumber: e.registrationNumber || '',
+      taxPin: e.taxPin || '',
+      entityType: e.entityType,
+      currencyCode: e.currencyCode || 'USD',
+      countryId: e.incorporationCountryId || '',
+      countryName: ct?.name || '',
+      countryCode: ct?.code || '',
+      industry: e.industry || '',
+      email: e.email || '',
+      phone: e.phone || '',
+      status: e.status,
+      updatedAt: e.updatedAt,
+    };
+  });
+
+  return c.json({
+    success: true,
+    data,
+    countries: countries.map((ct) => ({ id: ct.id, code: ct.code, name: ct.name, currencyCode: ct.currencyCode })),
+  });
+});
+
+authIamRouter.post('/settings/entities', requirePermission('settings.manage'), async (c) => {
+  try {
+    const org = await getRootOrganization(c.get('organizationId'));
+    if (!org) {
+      return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 404);
+    }
+
+    const body = await c.req.json();
+    const name = String(body.name || '').trim();
+    const legalName = String(body.legalName || name).trim();
+    if (!name) {
+      return c.json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Entity display name is required.' } }, 400);
+    }
+
+    const [created] = await db
+      .insert(schema.companies)
+      .values({
+        organizationId: org.id,
+        name,
+        legalName,
+        registrationNumber: body.registrationNumber ? String(body.registrationNumber).trim() : null,
+        taxPin: body.taxPin ? String(body.taxPin).trim() : null,
+        entityType: String(body.entityType || 'private_limited'),
+        incorporationCountryId: body.countryId ? String(body.countryId) : null,
+        currencyCode: String(body.currencyCode || 'USD').trim().toUpperCase(),
+        industry: body.industry ? String(body.industry).trim() : null,
+        email: body.email ? String(body.email).trim() : null,
+        phone: body.phone ? String(body.phone).trim() : null,
+        isInternalEntity: true,
+        status: String(body.status || 'active'),
+      })
+      .returning();
+
+    await writeAuditLog({
+      organizationId: org.id,
+      userId: c.get('user')?.id,
+      action: 'OPERATING_ENTITY_CREATED',
+      resourceType: 'entity',
+      resourceId: created.id,
+      resourceLabel: created.name,
+      after: {
+        name: created.name,
+        legalName: created.legalName,
+        currencyCode: created.currencyCode,
+        registrationNumber: created.registrationNumber,
+        taxPin: created.taxPin,
+        status: created.status,
+      },
+      ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1',
+      userAgent: c.req.header('user-agent') || '',
+    });
+
+    return c.json({ success: true, data: created }, 201);
+  } catch (error: any) {
+    return c.json(
+      { success: false, error: { code: 'ENTITY_CREATE_FAILED', message: error.message } },
+      400
+    );
+  }
+});
+
+authIamRouter.patch('/settings/entities/:id', requirePermission('settings.manage'), async (c) => {
+  try {
+    const org = await getRootOrganization(c.get('organizationId'));
+    if (!org) {
+      return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 404);
+    }
+
+    const id = c.req.param('id');
+    const [existing] = await db
+      .select()
+      .from(schema.companies)
+      .where(
+        and(
+          eq(schema.companies.id, id),
+          eq(schema.companies.organizationId, org.id),
+          eq(schema.companies.isInternalEntity, true)
+        )
+      )
+      .limit(1);
+
+    if (!existing) {
+      return c.json({ success: false, error: { code: 'NOT_FOUND', message: 'Operating entity not found.' } }, 404);
+    }
+
+    const body = await c.req.json();
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (body.name !== undefined) updates.name = String(body.name).trim();
+    if (body.legalName !== undefined) updates.legalName = String(body.legalName).trim();
+    if (body.registrationNumber !== undefined) updates.registrationNumber = String(body.registrationNumber).trim();
+    if (body.taxPin !== undefined) updates.taxPin = String(body.taxPin).trim();
+    if (body.currencyCode !== undefined) updates.currencyCode = String(body.currencyCode).trim().toUpperCase();
+    if (body.entityType !== undefined) updates.entityType = String(body.entityType);
+    if (body.countryId !== undefined) updates.incorporationCountryId = body.countryId || null;
+    if (body.industry !== undefined) updates.industry = String(body.industry).trim();
+    if (body.email !== undefined) updates.email = String(body.email).trim();
+    if (body.phone !== undefined) updates.phone = String(body.phone).trim();
+    if (body.status !== undefined) updates.status = String(body.status);
+
+    const [updated] = await db
+      .update(schema.companies)
+      .set(updates)
+      .where(eq(schema.companies.id, id))
+      .returning();
+
+    await writeAuditLog({
+      organizationId: org.id,
+      userId: c.get('user')?.id,
+      action: 'OPERATING_ENTITY_UPDATED',
+      resourceType: 'entity',
+      resourceId: updated.id,
+      resourceLabel: updated.name,
+      before: {
+        name: existing.name,
+        legalName: existing.legalName,
+        currencyCode: existing.currencyCode,
+        taxPin: existing.taxPin,
+        status: existing.status,
+      },
+      after: {
+        name: updated.name,
+        legalName: updated.legalName,
+        currencyCode: updated.currencyCode,
+        taxPin: updated.taxPin,
+        status: updated.status,
+      },
+      ipAddress: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1',
+      userAgent: c.req.header('user-agent') || '',
+    });
+
+    return c.json({ success: true, data: updated });
+  } catch (error: any) {
+    return c.json(
+      { success: false, error: { code: 'ENTITY_UPDATE_FAILED', message: error.message } },
+      400
+    );
+  }
+});
+
+// ============================================================================
+// 9. LIVE ISO/IEC 27001:2022 AUDIT TRAIL (/api/v1/settings/audit-logs)
+// ============================================================================
+
+authIamRouter.get('/settings/audit-logs', requireAuth, async (c) => {
+  const org = await getRootOrganization(c.get('organizationId'));
+  if (!org) {
+    return c.json({ success: false, error: { code: 'ORG_NOT_FOUND', message: 'Organization not found.' } }, 404);
+  }
+
+  const q = (c.req.query('q') || '').trim().toLowerCase();
+  const categoryFilter = (c.req.query('category') || 'ALL').toUpperCase();
+  const outcomeFilter = (c.req.query('outcome') || 'ALL').toUpperCase();
+  const severityFilter = (c.req.query('severity') || 'ALL').toUpperCase();
+  const page = Math.max(1, Number(c.req.query('page') || 1));
+  const pageSize = Math.min(100, Math.max(5, Number(c.req.query('pageSize') || 15)));
+
+  const rawRows = await db
+    .select({
+      id: schema.auditLogs.id,
+      organizationId: schema.auditLogs.organizationId,
+      userId: schema.auditLogs.userId,
+      action: schema.auditLogs.action,
+      entityType: schema.auditLogs.entityType,
+      entityId: schema.auditLogs.entityId,
+      changes: schema.auditLogs.changes,
+      ipAddress: schema.auditLogs.ipAddress,
+      userAgent: schema.auditLogs.userAgent,
+      createdAt: schema.auditLogs.createdAt,
+      userName: schema.users.name,
+      userEmail: schema.users.email,
+      userRole: schema.users.role,
+    })
+    .from(schema.auditLogs)
+    .leftJoin(schema.users, eq(schema.auditLogs.userId, schema.users.id))
+    .where(eq(schema.auditLogs.organizationId, org.id))
+    .orderBy(desc(schema.auditLogs.createdAt))
+    .limit(500);
+
+  const normalized = rawRows.map((row) => {
+    const ch = (row.changes && typeof row.changes === 'object' ? row.changes : {}) as Record<string, any>;
+    const iso = (ch.iso && typeof ch.iso === 'object' ? ch.iso : {}) as Record<string, any>;
+
+    const actorName = iso.actorName || row.userName || 'System Engine';
+    const actorEmail = iso.actorEmail || row.userEmail || 'system@mkataba.internal';
+    const actorRole = iso.actorRole || row.userRole || 'system';
+    const category = String(iso.category || (row.entityType || 'GOVERNANCE').toUpperCase());
+    const severity = String(iso.severity || 'INFO');
+    const outcome = String(iso.outcome || 'SUCCESS');
+    const controlRef = String(iso.controlRef || 'ISO 27001 A.8.15');
+    const resourceLabel = String(iso.resourceLabel || row.entityId || row.entityType);
+    const deviceLabel = String(iso.deviceLabel || parseDeviceLabel(row.userAgent));
+    const summary = String(iso.summary || row.action.replace(/_/g, ' '));
+    const integrityHash =
+      String(
+        iso.integrityHash ||
+          computeAuditHash({
+            id: row.id,
+            action: row.action,
+            entityType: row.entityType,
+            entityId: row.entityId,
+            createdAt: row.createdAt,
+          })
+      );
+
+    return {
+      id: row.id,
+      timestamp: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
+      actorName,
+      actorEmail,
+      actorRole,
+      action: row.action,
+      category,
+      severity,
+      outcome,
+      controlRef,
+      isoStandard: String(iso.standard || 'ISO/IEC 27001:2022 A.8.15'),
+      entityType: row.entityType,
+      entityId: String(iso.resourceId || row.entityId),
+      resourceLabel,
+      summary,
+      ipAddress: row.ipAddress || '127.0.0.1',
+      deviceLabel,
+      userAgent: row.userAgent || '',
+      httpMethod: iso.httpMethod || null,
+      httpPath: iso.httpPath || null,
+      httpStatus: iso.httpStatus || null,
+      integrityHash,
+      before: ch.before || null,
+      after: ch.after || null,
+      details: ch.details || (Object.keys(iso).length === 0 ? ch : {}),
+    };
+  });
+
+  const summaryStats = {
+    total: normalized.length,
+    successCount: normalized.filter((r) => r.outcome === 'SUCCESS').length,
+    deniedOrFailedCount: normalized.filter((r) => r.outcome !== 'SUCCESS').length,
+    highSeverityCount: normalized.filter((r) => r.severity === 'HIGH' || r.severity === 'CRITICAL').length,
+    uniqueActors: new Set(normalized.map((r) => r.actorEmail)).size,
+  };
+
+  const filtered = normalized.filter((item) => {
+    if (categoryFilter !== 'ALL' && item.category !== categoryFilter) return false;
+    if (outcomeFilter !== 'ALL' && item.outcome !== outcomeFilter) return false;
+    if (severityFilter !== 'ALL' && item.severity !== severityFilter) return false;
+    if (q) {
+      const hay = `${item.actorName} ${item.actorEmail} ${item.action} ${item.resourceLabel} ${item.entityType} ${item.ipAddress} ${item.controlRef} ${item.summary} ${item.integrityHash}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const totalFiltered = filtered.length;
+  const start = (page - 1) * pageSize;
+  const paginated = filtered.slice(start, start + pageSize);
+
+  return c.json({
+    success: true,
+    data: paginated,
+    meta: {
+      total: totalFiltered,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(totalFiltered / pageSize)),
+      standard: 'ISO/IEC 27001:2022 A.8.15 & SOC-2 CC7.2',
+    },
+    stats: summaryStats,
+  });
 });

@@ -27,8 +27,10 @@ import {
   UnderlineTabs,
 } from "@/components/ui/compact-primitives";
 import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
+import { CurrenciesEntitiesPanel } from "@/components/settings/currencies-entities-panel";
+import { IsoAuditTrailPanel } from "@/components/settings/iso-audit-trail-panel";
 
-type SettingsTab = "security" | "retention" | "serialization" | "clearance" | "intelligence" | "audit";
+type SettingsTab = "security" | "entities_currencies" | "retention" | "serialization" | "clearance" | "intelligence" | "audit";
 
 interface LegalHoldRecord {
   id: string;
@@ -171,7 +173,7 @@ export default function SettingsPage() {
     { value: "KES", label: "KES — Kenyan Shilling" },
   ]);
 
-  React.useEffect(() => {
+  const fetchSecuritySettings = React.useCallback(() => {
     fetch("/api/v1/settings/security", { cache: "no-store" })
       .then((r) => r.json())
       .then((json) => {
@@ -204,6 +206,10 @@ export default function SettingsPage() {
       })
       .catch(() => { });
   }, []);
+
+  React.useEffect(() => {
+    fetchSecuritySettings();
+  }, [fetchSecuritySettings]);
 
   // Statutory Retention Config State
   const [retentionYears, setRetentionYears] = React.useState(7);
@@ -280,13 +286,19 @@ export default function SettingsPage() {
         onChange={(v) => setActiveTab(v as SettingsTab)}
         tabs={[
           { id: "security", label: "Auth & Holding Org" },
+          { id: "entities_currencies", label: "Entities & Currencies" },
           { id: "retention", label: "Retention & Holds", count: LEGAL_HOLDS.length },
           { id: "serialization", label: "Serialization" },
           { id: "clearance", label: "Clearance Matrix" },
           { id: "intelligence", label: "AI & OCR" },
-          { id: "audit", label: "Audit Trail" },
+          { id: "audit", label: "ISO Audit Trail" },
         ]}
       />
+
+      {/* TAB: ENTITIES & CURRENCIES (LIVE PLATFORM ADMIN CRUD) */}
+      {activeTab === "entities_currencies" && (
+        <CurrenciesEntitiesPanel onCurrenciesUpdated={fetchSecuritySettings} />
+      )}
 
       {/* TAB 1: AUTHENTICATION, PROVISIONING & HOLDING ORGANIZATION */}
       {activeTab === "security" && (
@@ -1012,75 +1024,8 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 6: CRYPTOGRAPHIC AUDIT TRAIL */}
-      {activeTab === "audit" && (
-        <div className="rounded-xl border border-border bg-card overflow-hidden shadow-2xs">
-          <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[13px] font-semibold text-foreground flex items-center gap-2">
-              <Database className="size-4 text-primary" />
-              <span>Immutable Audit Trail</span>
-            </h2>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => notify("Audit trail CSV export started.", "success")}
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground transition-colors"
-              >
-                <Download className="size-3 text-muted-foreground" />
-                <span>Export CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => notify("JSON ledger snapshot exported.", "success")}
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11.5px] font-medium rounded-lg border border-border bg-card hover:bg-muted text-foreground transition-colors"
-              >
-                <Download className="size-3 text-muted-foreground" />
-                <span>JSON Ledger</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-[12px] text-left">
-              <thead className="bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b border-border">
-                <tr>
-                  <th className="px-4 py-2.5">Timestamp (UTC)</th>
-                  <th className="px-4 py-2.5">Actor</th>
-                  <th className="px-4 py-2.5">Category</th>
-                  <th className="px-4 py-2.5">Action</th>
-                  <th className="px-4 py-2.5">Target</th>
-                  <th className="px-4 py-2.5 text-right">Hash</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {AUDIT_LOGS.map((log) => (
-                  <tr key={log.id} className="hover:bg-muted/20 transition-colors">
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-muted-foreground">{log.timestamp}</td>
-                    <td className="px-4 py-2.5 font-medium text-foreground">{log.actor}</td>
-                    <td className="px-4 py-2.5">
-                      <StatusPill
-                        tone={
-                          log.category === "RETENTION"
-                            ? "primary"
-                            : log.category === "SECURITY"
-                              ? "warning"
-                              : log.category === "SERIALIZATION"
-                                ? "success"
-                                : "neutral"
-                        }
-                        label={log.category}
-                      />
-                    </td>
-                    <td className="px-4 py-2.5 text-foreground">{log.action}</td>
-                    <td className="px-4 py-2.5 font-mono text-[11.5px] text-foreground">{log.target}</td>
-                    <td className="px-4 py-2.5 text-right font-mono text-[11px] text-muted-foreground">{log.hash}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {/* TAB: LIVE ISO/IEC 27001:2022 AUDIT TRAIL */}
+      {activeTab === "audit" && <IsoAuditTrailPanel />}
     </div>
   );
 }

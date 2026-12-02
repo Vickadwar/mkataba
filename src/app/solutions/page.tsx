@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { MkatabaLogo } from "@/components/ui/mkataba-logo";
 import Image from "next/image";
 import {
   Sparkles,
@@ -51,13 +52,8 @@ export default function SolutionsPage() {
       <nav className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black text-sm shadow-sm transition-transform group-hover:scale-105">
-              MK
-            </div>
-            <span className="text-xl font-bold tracking-tight text-foreground">
-              Mkataba<span className="text-primary font-black">.</span>
-            </span>
+          <Link href="/" className="flex items-center">
+            <MkatabaLogo size="md" />
           </Link>
 
           {/* Marketing Navigation Links */}
@@ -1119,14 +1115,7 @@ export default function SolutionsPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-8">
             <div className="col-span-2 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground font-black text-xs shadow-xs">
-                  MK
-                </div>
-                <span className="font-bold text-foreground text-base">
-                  Mkataba<span className="text-primary font-black">.</span>
-                </span>
-              </div>
+              <MkatabaLogo size="md" />
               <p className="text-xs text-muted-foreground font-medium max-w-sm leading-relaxed">
                 The modern contract lifecycle operations platform. Streamline intake, enforce playbook compliance, redline third-party paper, and protect margins against auto-renewals in KES.
               </p>

@@ -47,6 +47,7 @@ import {
 import { cn } from "@/lib/utils";
 import { ModernSelect } from "@/components/ui/modern-select";
 import { ModernDatePicker } from "@/components/ui/modern-date-picker";
+import { MkatabaLogo } from "@/components/ui/mkataba-logo";
 import { AppFeedbackProvider } from "@/components/ui/app-feedback";
 
 /**
@@ -380,16 +381,9 @@ export default function DashboardLayout({
           <div className="flex h-12 items-center justify-between px-3 border-b border-sidebar-border">
             <Link
               href="/overview"
-              className="flex items-center gap-2 overflow-hidden group"
+              className="flex items-center overflow-hidden"
             >
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs shadow-2xs transition-transform group-hover:scale-105">
-                MK
-              </div>
-              {sidebarOpen && (
-                <span className="text-[14px] font-semibold tracking-tight text-foreground truncate">
-                  Mkataba<span className="text-primary font-bold">.</span>
-                </span>
-              )}
+              <MkatabaLogo size="sm" collapsed={!sidebarOpen} />
             </Link>
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}

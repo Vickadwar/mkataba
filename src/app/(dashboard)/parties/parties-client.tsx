@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building2,
@@ -8,8 +9,6 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
-  X,
-  CheckCircle2,
 } from "lucide-react";
 import {
   PageHeader,
@@ -59,22 +58,11 @@ export function PartiesClient({
   initialData: { parties: PartySummaryRow[]; totalAgreementsCount: number };
 }) {
   const router = useRouter();
-  const { notify } = useAppFeedback();
-  const [parties, setParties] = React.useState<PartySummaryRow[]>(initialData.parties);
+  const [parties] = React.useState<PartySummaryRow[]>(initialData.parties);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedRisk, setSelectedRisk] = React.useState("ALL");
   const [currentPage, setCurrentPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(10);
-
-  const [addModalOpen, setAddModalOpen] = React.useState(false);
-  const [newName, setNewName] = React.useState("");
-  const [newLegalName, setNewLegalName] = React.useState("");
-  const [newReg, setNewReg] = React.useState("");
-  const [newTaxPin, setNewTaxPin] = React.useState("");
-  const [newIndustry, setNewIndustry] = React.useState("");
-  const [newCurrency, setNewCurrency] = React.useState("KES");
-  const [newEmail, setNewEmail] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
 
   const filtered = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -106,43 +94,6 @@ export function PartiesClient({
   const medRiskCount = parties.filter((p) => p.riskRating === "medium").length;
   const highRiskCount = parties.filter((p) => p.riskRating === "high").length;
 
-  const handleAddParty = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName.trim()) return;
-    setSaving(true);
-    try {
-      const res = await fetch("/api/v1/parties", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newName.trim(),
-          legalName: newLegalName.trim() || newName.trim(),
-          registrationNumber: newReg.trim(),
-          taxPin: newTaxPin.trim(),
-          industry: newIndustry.trim() || "Commercial Services",
-          currency: newCurrency,
-          email: newEmail.trim(),
-        }),
-      });
-      if (res.ok) {
-        const refreshed = await fetch("/api/v1/parties", { cache: "no-store" }).then((r) => r.json());
-        if (refreshed?.success && Array.isArray(refreshed.data)) {
-          setParties(refreshed.data);
-        }
-        setAddModalOpen(false);
-        setNewName("");
-        setNewLegalName("");
-        setNewReg("");
-        setNewTaxPin("");
-        setNewIndustry("");
-        setNewEmail("");
-        notify("Counterparty added.", "success");
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <div className="w-full space-y-4 pb-8">
       <PageHeader
@@ -150,14 +101,13 @@ export function PartiesClient({
         count={`${parties.length} organizations`}
         subtitle="External vendors, clients, legal registration identifiers, and risk profiles."
         actions={
-          <button
-            type="button"
-            onClick={() => setAddModalOpen(true)}
+          <Link
+            href="/parties/new"
             className="inline-flex items-center gap-1.5 h-8 rounded-lg bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 shadow-2xs"
           >
             <Plus className="size-3.5" />
             <span>Add Counterparty</span>
-          </button>
+          </Link>
         }
       />
 
@@ -207,7 +157,6 @@ export function PartiesClient({
                 <th className="px-3 py-2.5">Jurisdiction &amp; Industry</th>
                 <th className="px-3 py-2.5">Reg # / Tax PIN</th>
                 <th className="px-3 py-2.5 text-center">Contracts</th>
-                <th className="px-3 py-2.5 text-right">Portfolio Value</th>
                 <th className="px-3 py-2.5">Risk</th>
                 <th className="px-3 py-2.5 text-right w-10"></th>
               </tr>
@@ -215,7 +164,7 @@ export function PartiesClient({
             <tbody className="divide-y divide-border/80">
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-[12px] text-muted-foreground">
+                  <td colSpan={6} className="px-4 py-12 text-center text-[12px] text-muted-foreground">
                     No counterparties found matching your search.
                   </td>
                 </tr>
@@ -258,12 +207,6 @@ export function PartiesClient({
                         <span className="inline-flex items-center justify-center rounded-md bg-muted px-2 py-0.5 text-[11.5px] font-medium text-foreground tabular-nums">
                           {party.contractsCount}
                         </span>
-                      </td>
-
-                      <td className="px-3 py-2.5 text-right text-[12px] font-medium text-foreground tabular-nums whitespace-nowrap">
-                        {party.totalValue > 0
-                          ? `${party.currency} ${party.totalValue.toLocaleString()}`
-                          : "—"}
                       </td>
 
                       <td className="px-3 py-2.5">
@@ -323,117 +266,6 @@ export function PartiesClient({
           </div>
         </div>
       </div>
-
-      {/* Add Counterparty Modal */}
-      {addModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[14px] font-semibold text-foreground">Add Counterparty</h3>
-              <button type="button" onClick={() => setAddModalOpen(false)} className="p-1 text-muted-foreground">
-                <X className="size-4" />
-              </button>
-            </div>
-            <form onSubmit={handleAddParty} className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground block">Display Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. Safaricom PLC"
-                  className="w-full h-8 rounded-lg border border-border bg-background px-3 text-[12px]"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground block">Registered Legal Name</label>
-                <input
-                  type="text"
-                  value={newLegalName}
-                  onChange={(e) => setNewLegalName(e.target.value)}
-                  placeholder="e.g. Safaricom Public Limited Company"
-                  className="w-full h-8 rounded-lg border border-border bg-background px-3 text-[12px]"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted-foreground block">Registration #</label>
-                  <input
-                    type="text"
-                    value={newReg}
-                    onChange={(e) => setNewReg(e.target.value)}
-                    className="w-full h-8 rounded-lg border border-border bg-background px-3 text-[12px]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted-foreground block">Tax PIN / VAT</label>
-                  <input
-                    type="text"
-                    value={newTaxPin}
-                    onChange={(e) => setNewTaxPin(e.target.value)}
-                    className="w-full h-8 rounded-lg border border-border bg-background px-3 text-[12px]"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted-foreground block">Industry</label>
-                  <input
-                    type="text"
-                    value={newIndustry}
-                    onChange={(e) => setNewIndustry(e.target.value)}
-                    placeholder="e.g. Telecommunications"
-                    className="w-full h-8 rounded-lg border border-border bg-background px-3 text-[12px]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-muted-foreground block">Currency</label>
-                  <ModernSelect
-                    value={newCurrency}
-                    onChange={setNewCurrency}
-                    options={[
-                      { value: "KES", label: "KES" },
-                      { value: "USD", label: "USD" },
-                      { value: "UGX", label: "UGX" },
-                      { value: "TZS", label: "TZS" },
-                      { value: "RWF", label: "RWF" },
-                      { value: "EUR", label: "EUR" },
-                    ]}
-                    size="sm"
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-muted-foreground block">Primary Legal Contact Email</label>
-                <input
-                  type="email"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="legal@counterparty.com"
-                  className="w-full h-8 rounded-lg border border-border bg-background px-3 text-[12px]"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setAddModalOpen(false)}
-                  className="h-8 rounded-lg border border-border px-3 text-[12px] font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="h-8 rounded-lg bg-primary px-4 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {saving ? "Saving..." : "Save Counterparty"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

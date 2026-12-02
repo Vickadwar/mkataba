@@ -26,6 +26,7 @@ import {
   Inbox,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MkatabaLogo } from "@/components/ui/mkataba-logo";
 
 type StakeholderView = "legal" | "procurement" | "finance" | "hr";
 type PreviewTab = "contracts" | "signatures" | "calendar";
@@ -166,13 +167,8 @@ export default function LandingPage() {
          ===================================================================== */}
       <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
         <div className="max-w-6xl mx-auto flex h-14 items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-[#4F63F5] text-white font-bold text-[12px] tracking-tight shadow-xs">
-              MK
-            </div>
-            <span className="text-[16px] font-semibold tracking-tight text-slate-900">
-              Mkataba<span className="text-[#4F63F5]">.</span>
-            </span>
+          <Link href="/" className="flex items-center">
+            <MkatabaLogo size="md" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-[12.5px] font-medium text-slate-600">
@@ -297,16 +293,9 @@ export default function LandingPage() {
             <div className="grid grid-cols-1 md:grid-cols-12 min-h-[340px] bg-[#F6F7FB]">
               {/* Mini Sidebar */}
               <div className="hidden md:flex md:col-span-3 lg:col-span-2 flex-col border-r border-slate-200/80 bg-white p-3 space-y-1">
-                <div className="flex items-center gap-2 px-2 py-1.5 mb-2">
-                  <div className="size-6 rounded-md bg-[#4F63F5] text-white text-[10px] font-bold flex items-center justify-center">
-                    MK
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[11.5px] font-semibold text-slate-900 leading-tight truncate">
-                      Mkataba Group
-                    </div>
-                    <div className="text-[9.5px] text-slate-500 truncate">All Entities (KE · UG · TZ)</div>
-                  </div>
+                <div className="px-2 py-1.5 mb-2 space-y-0.5">
+                  <MkatabaLogo size="sm" />
+                  <div className="text-[9.5px] text-slate-500 truncate pt-0.5">All Entities (KE · UG · TZ)</div>
                 </div>
                 {[
                   { id: "overview", label: "Overview", icon: LayoutDashboard, active: false },
@@ -970,14 +959,7 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-8">
             <div className="col-span-2 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="flex size-7 items-center justify-center rounded-lg bg-[#4F63F5] text-white font-bold text-[11px]">
-                  MK
-                </div>
-                <span className="font-semibold text-slate-900 text-[15px]">
-                  Mkataba<span className="text-[#4F63F5]">.</span>
-                </span>
-              </div>
+              <MkatabaLogo size="md" />
               <p className="text-[12px] text-slate-500 max-w-xs leading-relaxed">
                 Enterprise Contract Lifecycle Management for multi-entity organizations. Govern intake, workflows, signatures, and renewals in one place.
               </p>

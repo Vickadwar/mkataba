@@ -279,39 +279,76 @@ export function SignaturesClient({
                         {env.counterparty}
                       </td>
 
-                      <td className="px-3 py-3 min-w-[180px]">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            {env.signers.slice(0, 4).map((s) => (
-                              <span
-                                key={s.id}
-                                title={`${s.name} (${s.status})`}
-                                className={cn(
-                                  "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium border",
-                                  s.status === "signed"
-                                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                                    : "bg-muted/60 border-border text-muted-foreground"
-                                )}
-                              >
-                                {s.status === "signed" ? (
-                                  <Check className="size-2.5" />
-                                ) : (
-                                  <Clock className="size-2.5" />
-                                )}
-                                <span className="max-w-[60px] truncate">{s.name.split(" ")[0]}</span>
-                              </span>
-                            ))}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="h-1 flex-1 rounded-full bg-muted overflow-hidden max-w-[110px]">
+                      <td className="px-3 py-3 min-w-[175px]">
+                        <div className="flex items-center gap-3">
+                          {/* Overlapping Initials Avatar Stack */}
+                          <div className="flex items-center -space-x-2 shrink-0">
+                            {env.signers.slice(0, 4).map((s, idx) => {
+                              const initials = s.name
+                                .trim()
+                                .split(/\s+/)
+                                .map((part) => part[0])
+                                .join("")
+                                .slice(0, 2)
+                                .toUpperCase();
+                              const isSigned = s.status === "signed";
+                              const avatarPalettes = [
+                                "bg-indigo-100 text-indigo-700",
+                                "bg-sky-100 text-sky-700",
+                                "bg-violet-100 text-violet-700",
+                                "bg-teal-100 text-teal-700",
+                              ];
+                              return (
+                                <div
+                                  key={s.id}
+                                  title={`${s.name} (${s.role}) — ${isSigned ? "Signed" : "Pending"}`}
+                                  className={cn(
+                                    "relative flex size-7 items-center justify-center rounded-full text-[10px] font-semibold ring-2 ring-card transition-transform hover:z-10 hover:scale-110",
+                                    isSigned
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : avatarPalettes[idx % avatarPalettes.length]
+                                  )}
+                                >
+                                  <span>{initials || "?"}</span>
+                                  <span
+                                    className={cn(
+                                      "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card",
+                                      isSigned ? "bg-emerald-500" : "bg-amber-400"
+                                    )}
+                                  />
+                                </div>
+                              );
+                            })}
+                            {env.signers.length > 4 && (
                               <div
-                                className="h-full rounded-full bg-primary transition-all"
+                                title={env.signers
+                                  .slice(4)
+                                  .map((s) => `${s.name} (${s.status})`)
+                                  .join(", ")}
+                                className="relative flex size-7 items-center justify-center rounded-full bg-muted text-foreground text-[10px] font-semibold ring-2 ring-card"
+                              >
+                                +{env.signers.length - 4}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Compact Ratio & Mini Progress Bar */}
+                          <div className="min-w-[66px] space-y-1">
+                            <div className="text-[11px] font-medium text-foreground tabular-nums leading-none">
+                              {signedCount}/{env.signers.length}{" "}
+                              <span className="text-[10px] text-muted-foreground font-normal">
+                                signed
+                              </span>
+                            </div>
+                            <div className="h-1 w-16 rounded-full bg-muted overflow-hidden">
+                              <div
+                                className={cn(
+                                  "h-full rounded-full transition-all",
+                                  pct === 100 ? "bg-emerald-500" : "bg-primary"
+                                )}
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
-                            <span className="text-[10.5px] text-muted-foreground tabular-nums">
-                              {signedCount}/{env.signers.length}
-                            </span>
                           </div>
                         </div>
                       </td>

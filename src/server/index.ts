@@ -27,6 +27,7 @@ import { prettyJSON } from 'hono/pretty-json';
 import { apiReference } from '@scalar/hono-api-reference';
 import type { AppBindings } from './types';
 import { sessionMiddleware } from './middleware/auth-guard';
+import { isoAuditMiddleware } from '@/lib/iso-audit';
 
 // Import the 16 Domain Routers wiring all 196 tables
 import { agreementsRouter } from './routes/agreements';
@@ -73,6 +74,10 @@ app.use(
 
 // Better Auth session extraction (populates user, session, and organizationId)
 app.use('*', sessionMiddleware);
+
+// Automatic ISO/IEC 27001:2022 A.8.15 mutation audit logging on all v1/poc endpoints
+app.use('/v1/*', isoAuditMiddleware);
+app.use('/poc/*', isoAuditMiddleware);
 
 // ----------------------------------------------------------------------------
 // Health Check & System Status Endpoint

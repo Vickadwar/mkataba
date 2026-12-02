@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ModernSelect, SelectOption } from "@/components/ui/modern-select";
+import { ToggleSwitch, useAppFeedback } from "@/components/ui/app-feedback";
 
 const ENTITY_TYPE_OPTIONS: SelectOption[] = [
   { value: "private_limited", label: "Private Limited Company (Ltd)" },
@@ -96,9 +97,28 @@ const STEPS = [
 
 export default function NewCounterpartyPage() {
   const router = useRouter();
+  const { notify } = useAppFeedback();
   const [activeStep, setActiveStep] = React.useState(1);
   const [submitting, setSubmitting] = React.useState(false);
   const [savedDraft, setSavedDraft] = React.useState(false);
+  const [currencyOptions, setCurrencyOptions] = React.useState<SelectOption[]>(CURRENCY_SELECT_OPTIONS);
+
+  React.useEffect(() => {
+    fetch("/api/v1/settings/currencies", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
+          const active = json.data
+            .filter((c: { isActive?: boolean }) => c.isActive !== false)
+            .map((c: { code: string; name?: string }) => ({
+              value: c.code,
+              label: c.name ? `${c.code} — ${c.name}` : c.code,
+            }));
+          if (active.length > 0) setCurrencyOptions(active);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Form State (Clean empty fields with placeholders instead of prefilled mock values)
   const [formData, setFormData] = React.useState({
@@ -161,11 +181,13 @@ export default function NewCounterpartyPage() {
       const json = await res.json();
       setSubmitting(false);
       if (json?.success && json.data?.id) {
+        notify(`Counterparty "${formData.name.trim()}" onboarded successfully.`, "success");
         router.push(`/parties/${json.data.id}`);
         return;
       }
+      notify(json?.error?.message || "Could not create counterparty.", "error");
     } catch {
-      // Ignore
+      notify("Network error onboarding counterparty.", "error");
     }
     setSubmitting(false);
     router.push("/parties");
@@ -183,10 +205,10 @@ export default function NewCounterpartyPage() {
             <ArrowLeft className="size-3.5" />
             <span>Back to Counterparties</span>
           </Link>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+          <h1 className="text-[18px] font-semibold tracking-tight text-foreground">
             Onboard Corporate Counterparty
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground font-medium">
+          <p className="text-[12px] text-muted-foreground">
             Register verified bilateral legal entities, run automated sanctions checks, and configure corporate signatories.
           </p>
         </div>
@@ -417,7 +439,7 @@ export default function NewCounterpartyPage() {
                   <ModernSelect
                     value={formData.currencyCode}
                     onChange={(val) => handleInputChange("currencyCode", val)}
-                    options={CURRENCY_SELECT_OPTIONS}
+                    options={currencyOptions}
                   />
                   <input
                     type="number"
@@ -608,19 +630,18 @@ export default function NewCounterpartyPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-foreground block">
+                <label className="text-xs font-semibold text-foreground block">
                   Sanction List Status
                 </label>
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    checked={formData.isSanctioned}
-                    onChange={(e) => handleInputChange("isSanctioned", e.target.checked)}
-                    className="size-4 rounded border-input text-destructive accent-destructive cursor-pointer"
-                  />
-                  <span className="text-xs font-semibold text-foreground">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2">
+                  <span className="text-xs font-medium text-foreground">
                     Flag entity as Sanctioned / Prohibited (Disables contract execution)
                   </span>
+                  <ToggleSwitch
+                    checked={formData.isSanctioned}
+                    onChange={(val) => handleInputChange("isSanctioned", val)}
+                    label="Flag entity as Sanctioned"
+                  />
                 </div>
               </div>
 
